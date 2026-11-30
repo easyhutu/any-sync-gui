@@ -36,8 +36,8 @@ const createWindow = () => {
 
     // 创建浏览窗口
     win = new BrowserWindow({
-        width: 860,
-        height: 600,
+        width: 1075,
+        height: 750,
         webPreferences: {
             preload: path.join(__dirname, 'preload.js')
         }

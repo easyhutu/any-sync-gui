@@ -1,272 +1,474 @@
 <template>
-    <div>
-        <b-container>
-            <b-row>
-                <b-col v-show="!isMobile">
-                    <b-card>
-                        <b-card-body>
+    <div class="home-page">
+        <div class="home-shell">
+            <header class="app-header">
+                <div class="brand">
+                    <div class="brand-mark">
+                        <b-icon icon="arrow-left-right"></b-icon>
+                    </div>
+                    <div class="brand-text">
+                        <span class="brand-name">Lan同步</span>
+                        <span class="brand-sub">局域网文本与文件同步</span>
+                    </div>
+                </div>
+
+                <div class="share-quick">
+                    <b-icon icon="link45deg" class="share-icon"></b-icon>
+                    <span class="share-url user-select-all">{{ shareUrl || '正在获取本机地址…' }}</span>
+                    <button type="button" class="icon-btn" title="复制分享地址" @click="copyShareUrl">
+                        <b-icon icon="clipboard"></b-icon>
+                    </button>
+                </div>
+
+                <div class="conn-pill" :class="{ online: !!ws }">
+                    <span class="conn-dot"></span>
+                    {{ ws ? '已连接' : '连接中断' }}
+                </div>
+            </header>
+
+            <div class="home-grid">
+                <!-- 左栏：扫码与设备 -->
+                <aside class="side-col">
+                    <section v-show="!isMobile" class="panel qr-panel">
+                        <div class="panel-head">
+                            <div class="panel-title">
+                                <b-icon icon="upc-scan"></b-icon>
+                                扫码连接
+                            </div>
+                        </div>
+                        <div class="qr-box">
                             <QrCodeComponent id="qrCode" :text="shareUrl" name="qrCode"></QrCodeComponent>
-                        </b-card-body>
+                        </div>
+                        <p class="panel-hint">手机扫码，或在浏览器打开顶部地址，即可与此设备互传文本和文件。</p>
+                    </section>
 
-                        <b-card-text style="text-align: left">
-                            扫码或访问 <span class="user-select-all">{{ shareUrl }}</span>
-                        </b-card-text>
-                    </b-card>
+                    <section class="panel devices-panel">
+                        <div class="panel-head">
+                            <div class="panel-title">
+                                <b-icon icon="display"></b-icon>
+                                在线设备
+                            </div>
+                            <span class="count-pill">{{ onlineCount }}</span>
+                        </div>
 
-                </b-col>
-                <b-col>
-                    <b-card style="text-align: left">
-                        <b-card text-variant="white" img-height="100px" overlay img-src="/bg.jpg">
-                            <b-card-text>
-                <span style="font-weight: bold;">
-                {{ dev.show }}
-                </span>
-                                <b-badge style="float: right" variant="light">
-                <span v-show="ws" style="color: cadetblue">
-                   <b-icon variant="success" icon="wifi" font-scale="1.5"></b-icon>
-                已连接
-                </span>
-                                    <span v-show="!ws" style="color: grey">
-                   <b-icon icon="wifi-off" font-scale="1.5"></b-icon>
-                中断
-                </span>
-                                </b-badge>
-                            </b-card-text>
-                        </b-card>
-
-                        <b-badge style="color: dimgrey" variant="light">选择设备发起同步</b-badge>
-                        <a v-show="dev.isMaster" href="javascript:void(0)" @click="clearSyncCache">
-                            <b-badge pill variant="danger">清理缓存</b-badge>
-                        </a>
-
-                        <b-list-group style="text-align: left">
-                            <b-list-group-item :disabled="!de.online" :active="de.devId===choiceDev"
-                                               class="d-flex align-items-center"
-                                               v-for="de in devs"
-                                               href="javascript:void(0)"
-                                               @click="clickChoiceDev(de)"
-                                               :id="de.devId" :key="de.devId">
-                                <b-avatar class="mr-2" style="color: aquamarine;" size="sm" variant="secondary"
-                                          :icon="genDevIcon(de.cate)"></b-avatar>
-                                <span class="mr-auto">{{ de.show }}</span>
-                                <b-icon style="color: #9be7ac" v-show="de.online" icon="wifi"></b-icon>
-                                <b-icon style="color: #4e555b" v-show="!de.online" icon="wifi-off"></b-icon>
-                            </b-list-group-item>
-                        </b-list-group>
-
-                    </b-card>
-                </b-col>
-            </b-row>
-
-            <b-row class="sync-input-row" style="text-align: left">
-                <b-col>
-                    <b-badge pill variant="warning">同步文本</b-badge>
-                    <b-form-textarea
-                            v-show="choiceDev"
-                            v-model="syncText"
-                            placeholder="输入文本..."
-                            rows="3"
-                            max-rows="6"
-                    ></b-form-textarea>
-                </b-col>
-            </b-row>
-
-            <b-row class="sync-show-row" style="text-align: left">
-                <b-col>
-                    <b-card style="margin-top: 8px" v-for="(syncCard, idx) in dev.syncText" :key="idx">
-                        <b-card-sub-title>
-                            <b-icon variant="primary" icon="messenger"></b-icon>
-                            &nbsp;
-                            <span style="font-size: 14px">{{ syncCard.fromShow }}</span>
-                            <span style="float: right; font-size: xx-small">
-                                <b-badge href="javascript:void(0)"
-                                         @click="showHistoryTextModalEvent(syncCard)"
-                                         variant="light">
-                                    <b-icon variant="info" font-scale="2" icon="clock-history"></b-icon>
-
-                                </b-badge>
-                                &nbsp;
-                                <b-badge href="javascript:void(0)"
-                                         :id="'C'+idx"
-                                         :data-clipboard-text="syncCard.syncDetails[syncCard.syncDetails.length-1].content"
-                                         @click="copyText('C'+idx)"
-                                         variant="light">
-                                    <b-icon variant="info" font-scale="2" icon="clipboard"></b-icon>
-                                </b-badge>
-
-                                {{ formatTime(syncCard.syncTime) }}</span>
-                        </b-card-sub-title>
-                        <b-card-text style="margin-top: 8px">
-                            <div style="white-space: pre-wrap">
-                                <span v-show="!enableTranslate">
-                                    {{ syncCard.syncDetails[syncCard.syncDetails.length - 1].content }}
+                        <div v-if="sortedDevs.length" class="device-list">
+                            <button v-for="de in sortedDevs"
+                                    :key="de.devId"
+                                    type="button"
+                                    class="device-item"
+                                    :class="{ selected: choiceDev === de.devId, offline: !de.online }"
+                                    :disabled="!de.online"
+                                    :title="de.show"
+                                    @click="clickChoiceDev(de)">
+                                <span class="device-avatar">
+                                    <b-icon :icon="genDevIcon(de.cate)"></b-icon>
                                 </span>
-                            </div>
+                                <span class="device-meta">
+                                    <span class="device-name">{{ shortDeviceName(de.show) }}</span>
+                                    <span class="device-sub" :title="de.show">{{ deviceSubtitle(de.show, de.cate) }}</span>
+                                </span>
+                                <span class="device-state">
+                                    <b-icon v-if="choiceDev === de.devId" icon="check2"></b-icon>
+                                    <span v-else class="state-dot"></span>
+                                </span>
+                            </button>
+                        </div>
+                        <div v-else class="empty-state">
+                            <b-icon icon="inbox" font-scale="1.6"></b-icon>
+                            <p>暂无其他在线设备</p>
+                            <small>用手机扫描左侧二维码连接</small>
+                        </div>
 
-                            <a class="user-select-all" v-show="enableTranslate" @click="clickTranslate"
-                               style="color: #1d2124;text-decoration: none" :id="'popover'+idx"
-                               href="javascript:void(0)">{{
-                                syncCard.syncDetails[syncCard.syncDetails.length - 1].content
-                                }}</a>
-                            <div>
-                                <b-popover v-if="enableTranslate" :target="'popover'+idx" placement="top"
-                                           triggers="focus">
-                                    <template #title>
-                                        <b-icon icon="translate"></b-icon>
-                                        <span style="font-size: small">
-                                            {{ transInfo.from }}
-                                            <b-icon icon="arrow-right"></b-icon>
-                                            {{ transInfo.to }}
-                                        </span>
-                                    </template>
-                                    {{ transInfo.trans_result ? transInfo.trans_result[0].dst : 'loading...' }}
-                                </b-popover>
-                            </div>
-
-                        </b-card-text>
-                    </b-card>
-
-                </b-col>
-            </b-row>
-
-            <b-row class="sync-input-row" style="text-align: left">
-                <b-col>
-                    <b-badge pill variant="warning">同步文件</b-badge>
-                    <uploader ref="uploader" v-show="choiceDev" :options="uploadOptions"
-                              @file-added="onFileAdded" @file-success="onFileUploadSuccess"
-                              class="sync-uploader">
-                        <uploader-unsupport></uploader-unsupport>
-                        <uploader-drop>
-                            <p>拖拽文件上传或</p>
-                            <uploader-btn style="margin-left: 10px">
-                                <b-icon variant="primary" icon="file-earmark"></b-icon>
-                                文件
-                            </uploader-btn>
-                            <uploader-btn style="margin-left: 10px" :attrs="uploadAttrs">
-                                <b-icon variant="primary" icon="card-image"></b-icon>
-                                图片
-                            </uploader-btn>
-                            <uploader-btn style="margin-left: 10px" :directory="true">
-                                <b-icon variant="primary" icon="folder"></b-icon>
-                                文件夹
-                            </uploader-btn>
-                            <b-button size="sm" variant="outline-danger" style="margin-left: 10px"
-                                      @click="clearUploadList">
+                        <div v-if="dev.isMaster" class="panel-foot">
+                            <b-button class="btn-text-danger" @click="clearSyncCache">
                                 <b-icon icon="trash"></b-icon>
-                                清空列表
+                                清理同步缓存
                             </b-button>
-                        </uploader-drop>
-                        <uploader-list></uploader-list>
-                    </uploader>
-                </b-col>
-            </b-row>
+                        </div>
+                    </section>
+                </aside>
 
-            <b-row class="sync-show-row" style="text-align: left">
-                <b-col style="margin-bottom: 12px">
-                    <b-card v-for="(syncCard, idx) in dev.syncFile" :key="idx">
-                        <b-card-sub-title>
-                            <b-icon variant="primary" icon="messenger"></b-icon>
-                            &nbsp;
-                            <span style="font-size: 14px">{{ syncCard.fromShow }}</span>
-                            <span style="float: right; font-size: xx-small">{{ formatTime(syncCard.syncTime) }}</span>
-                        </b-card-sub-title>
-                        <b-card-text>
-                            <div class="file-list">
-                                <div v-for="(syncDetail, didx) in syncCard.syncDetails" :key="didx"
-                                     class="file-item">
-                                    <div class="file-item-name">
-                                        <a v-if="dev.isMaster" href="javascript:void(0)"
-                                           @click="clickDownloadEvent(genUrl('/'+syncDetail.fileHash))">
-                                            <span class="file-item-idx">{{didx+1}}</span>{{ syncDetail.show }}
-                                        </a>
-                                        <a v-else download :href="genUrl('/'+syncDetail.fileHash)">
-                                            <span class="file-item-idx">{{didx+1}}</span>{{ syncDetail.show }}
-                                        </a>
+                <!-- 右栏：同步内容 -->
+                <main class="main-col">
+                    <section class="panel self-panel">
+                        <div class="self-info">
+                            <span class="self-avatar">
+                                <b-icon :icon="genDevIcon(dev.cate)"></b-icon>
+                            </span>
+                            <div class="self-meta">
+                                <div class="self-name">{{ dev.show ? shortDeviceName(dev.show) : '当前设备' }}</div>
+                                <div class="self-sub">{{ selfSubtitle }}</div>
+                            </div>
+                        </div>
+                        <span v-if="dev.isMaster" class="master-chip">主设备</span>
+                        <span v-else class="online-chip">在线</span>
+                    </section>
+
+                    <!-- 同步文本 -->
+                    <section class="panel">
+                        <div class="panel-head">
+                            <div class="panel-title">
+                                <b-icon icon="chat-dots"></b-icon>
+                                同步文本
+                            </div>
+                            <span v-if="choiceDev" class="target-chip">
+                                <b-icon icon="arrow-right"></b-icon>
+                                <span class="target-name">{{ shortDeviceName(choiceDevShow) }}</span>
+                                <button type="button" class="chip-clear" title="取消选择" @click="clearChoiceDev">
+                                    <b-icon icon="x-lg"></b-icon>
+                                </button>
+                            </span>
+                            <span v-else class="target-chip muted">未选择设备</span>
+                        </div>
+
+                        <div class="composer" :class="{ disabled: !choiceDev }">
+                            <b-form-textarea v-model="syncText"
+                                             class="flat-textarea"
+                                             :disabled="!choiceDev"
+                                             :placeholder="choiceDev ? '输入要同步的文本，停止输入后自动发送…' : '请先选择一个设备'"
+                                             rows="3"
+                                             max-rows="6"></b-form-textarea>
+                        </div>
+                        <p class="panel-hint">
+                            <b-icon icon="lightning-charge"></b-icon>
+                            停止输入 0.5 秒后自动同步；再次点击已选设备可取消选择
+                        </p>
+                    </section>
+
+                    <!-- 收到的文本 -->
+                    <section v-if="dev.syncText && dev.syncText.length" class="panel">
+                        <div class="panel-head">
+                            <div class="panel-title">
+                                <b-icon icon="inbox"></b-icon>
+                                收到的文本
+                            </div>
+                            <span class="count-pill">{{ dev.syncText.length }}</span>
+                        </div>
+
+                        <div class="message-list">
+                            <article v-for="(syncCard, idx) in dev.syncText" :key="idx" class="message-card">
+                                <header class="message-head">
+                                    <span class="msg-avatar">
+                                        <b-icon icon="messenger"></b-icon>
+                                    </span>
+                                    <span class="msg-from" :title="syncCard.fromShow">
+                                        {{ shortDeviceName(syncCard.fromShow) }}
+                                    </span>
+                                    <span class="msg-time">{{ formatTime(syncCard.syncTime) }}</span>
+                                    <span class="msg-actions">
+                                        <button type="button" class="msg-action" title="历史记录"
+                                                @click="showHistoryTextModalEvent(syncCard)">
+                                            <b-icon icon="clock-history"></b-icon>
+                                        </button>
+                                        <button type="button" class="msg-action" title="复制"
+                                                :id="'C' + idx"
+                                                :data-clipboard-text="syncCard.syncDetails[syncCard.syncDetails.length - 1].content"
+                                                @click="copyText('C' + idx)">
+                                            <b-icon icon="clipboard"></b-icon>
+                                        </button>
+                                    </span>
+                                </header>
+
+                                <div class="message-body">
+                                    <div v-if="!enableTranslate" class="user-select-all">
+                                        {{ syncCard.syncDetails[syncCard.syncDetails.length - 1].content }}
                                     </div>
-                                    <div class="file-item-actions">
-                                        <b-badge variant="light" pill>
-                                            <b-icon :icon="getFileIcon(syncDetail.fileExt)"></b-icon>
-                                        </b-badge>
-                                        <b-badge variant="info" pill>{{ syncDetail.fileSize }}</b-badge>
-                                        <b-badge pill
-                                                 @click="clickPreview(syncDetail.fileHash, syncDetail.fileExt, syncDetail.show)"
-                                                 href="#"
-                                                 variant="primary">
+                                    <a v-else
+                                       class="message-translate user-select-all"
+                                       :id="'popover' + idx"
+                                       href="javascript:void(0)"
+                                       @click="clickTranslate">
+                                        {{ syncCard.syncDetails[syncCard.syncDetails.length - 1].content }}
+                                    </a>
+                                    <b-popover v-if="enableTranslate" :target="'popover' + idx" placement="top"
+                                               triggers="focus">
+                                        <template #title>
+                                            <b-icon icon="translate"></b-icon>
+                                            <span class="popover-title">
+                                                {{ transInfo.from }}
+                                                <b-icon icon="arrow-right"></b-icon>
+                                                {{ transInfo.to }}
+                                            </span>
+                                        </template>
+                                        {{ transInfo.trans_result ? transInfo.trans_result[0].dst : '翻译中…' }}
+                                    </b-popover>
+                                </div>
+                            </article>
+                        </div>
+                    </section>
+
+                    <!-- 同步文件 -->
+                    <section class="panel">
+                        <div class="panel-head">
+                            <div class="panel-title">
+                                <b-icon icon="folder2-open"></b-icon>
+                                同步文件
+                            </div>
+                            <span v-if="choiceDev" class="target-chip">
+                                <b-icon icon="arrow-right"></b-icon>
+                                <span class="target-name">{{ shortDeviceName(choiceDevShow) }}</span>
+                            </span>
+                            <span v-else class="target-chip muted">未选择设备</span>
+                        </div>
+
+                        <div v-if="!choiceDev" class="empty-state select-hint">
+                            <b-icon icon="cursor" font-scale="1.6"></b-icon>
+                            <p>先选择一个设备，再上传文件</p>
+                        </div>
+                        <uploader v-show="choiceDev" ref="uploader" :options="uploadOptions"
+                                  @file-added="onFileAdded" @file-success="onFileUploadSuccess"
+                                  class="sync-uploader">
+                            <uploader-unsupport></uploader-unsupport>
+                            <uploader-drop class="dropzone">
+                                <div class="drop-icon">
+                                    <b-icon icon="cloud-arrow-up"></b-icon>
+                                </div>
+                                <p class="drop-title">拖拽文件到这里，或</p>
+                                <div class="drop-actions">
+                                    <uploader-btn class="upload-chip">
+                                        <b-icon icon="file-earmark"></b-icon>
+                                        文件
+                                    </uploader-btn>
+                                    <uploader-btn class="upload-chip" :attrs="uploadAttrs">
+                                        <b-icon icon="card-image"></b-icon>
+                                        图片
+                                    </uploader-btn>
+                                    <uploader-btn class="upload-chip" :directory="true">
+                                        <b-icon icon="folder"></b-icon>
+                                        文件夹
+                                    </uploader-btn>
+                                    <b-button class="btn-text-danger" @click="clearUploadList">
+                                        <b-icon icon="trash"></b-icon>
+                                        清空列表
+                                    </b-button>
+                                </div>
+                            </uploader-drop>
+                            <uploader-list></uploader-list>
+                        </uploader>
+                        <p class="panel-hint">
+                            <b-icon icon="folder-check"></b-icon>
+                            上传完成后自动发送给选中的设备；文件保存在本机缓存目录
+                        </p>
+                    </section>
+
+                    <!-- 收到的文件 -->
+                    <section v-if="dev.syncFile && dev.syncFile.length" class="panel">
+                        <div class="panel-head">
+                            <div class="panel-title">
+                                <b-icon icon="folder-check"></b-icon>
+                                收到的文件
+                            </div>
+                            <span class="count-pill">{{ dev.syncFile.length }}</span>
+                        </div>
+
+                        <article v-for="(syncCard, idx) in dev.syncFile" :key="idx" class="file-group">
+                            <header class="file-group-head">
+                                <span class="msg-avatar">
+                                    <b-icon icon="messenger"></b-icon>
+                                </span>
+                                <span class="msg-from" :title="syncCard.fromShow">
+                                    {{ shortDeviceName(syncCard.fromShow) }}
+                                </span>
+                                <span class="msg-time">{{ formatTime(syncCard.syncTime) }}</span>
+                            </header>
+
+                            <div class="file-list">
+                                <div v-for="(syncDetail, didx) in syncCard.syncDetails" :key="didx" class="file-item">
+                                    <span class="file-icon">
+                                        <b-icon :icon="getFileIcon(syncDetail.fileExt)"></b-icon>
+                                    </span>
+                                    <div class="file-meta">
+                                        <a v-if="dev.isMaster" class="file-name" href="javascript:void(0)"
+                                           :title="syncDetail.show"
+                                           @click="clickDownloadEvent(genUrl('/' + syncDetail.fileHash))">
+                                            {{ syncDetail.show }}
+                                        </a>
+                                        <a v-else class="file-name" download :title="syncDetail.show"
+                                           :href="genUrl('/' + syncDetail.fileHash)">
+                                            {{ syncDetail.show }}
+                                        </a>
+                                        <span class="file-sub">{{ syncDetail.fileSize }}</span>
+                                    </div>
+                                    <div class="file-actions">
+                                        <b-button class="btn-soft btn-mini"
+                                                  @click="clickPreview(syncDetail.fileHash, syncDetail.fileExt, syncDetail.show)">
                                             查看
-                                        </b-badge>
+                                        </b-button>
+                                        <b-button v-if="dev.isMaster" class="btn-soft btn-mini"
+                                                  @click="clickDownloadEvent(genUrl('/' + syncDetail.fileHash))">
+                                            下载
+                                        </b-button>
+                                        <a v-else class="btn btn-soft btn-mini"
+                                           :href="genUrl('/' + syncDetail.fileHash)" download>下载</a>
                                     </div>
                                 </div>
                             </div>
-                        </b-card-text>
+                        </article>
+                    </section>
+                </main>
+            </div>
+        </div>
 
-                    </b-card>
-                </b-col>
-            </b-row>
-            <b-modal title="文本同步历史记录" scrollable size="xl" hide-footer v-model="showHistoryTextModal">
-
-                <div :key="idx" class="card border-light"
-                     v-for="(syncDetail, idx) in reverseSyncDetails(historySyncCard.syncDetails)">
-                    <div class="card-body">
-                        <h6 class="card-subtitle mb-2 text-muted">{{ formatTime(syncDetail.timestamp) }}</h6>
-                        <span class="card-text">{{ syncDetail.content }}</span>
-
+        <!-- 文本同步历史 -->
+        <b-modal v-model="showHistoryTextModal" size="lg" centered hide-header hide-footer
+                 modal-class="app-modal">
+            <div class="modal-head">
+                <div class="modal-head-main">
+                    <span class="modal-icon"><b-icon icon="clock-history"></b-icon></span>
+                    <div class="modal-head-text">
+                        <div class="modal-title">文本同步历史</div>
+                        <div class="modal-sub">
+                            {{ shortDeviceName(historySyncCard.fromShow) }} · 共 {{ historyCount }} 条
+                        </div>
                     </div>
                 </div>
-            </b-modal>
-            <b-modal scrollable size="xl" hide-footer v-model="showPreviewModal">
-                <span>{{ previewDetail.name }}</span>
-                <b-button size="sm" style="float: right" variant="success" @click="copyImg"
-                          v-show="showPreviewCd()==='img' && dev.isMaster">复制图片
-                </b-button>
-                <div style="text-align: center" class="d-block text-center show-container">
-                    <b-img id="preImg" class="show-col" v-show="showPreviewCd()==='img'"
-                           thumbnail fluid :src="previewDetail.url" :alt="previewDetail.ext"></b-img>
-                    <video class="show-col" controls autoplay :src="previewDetail.url"
-                           v-show="showPreviewCd()==='video'"></video>
-                    <a v-show="showPreviewCd()==='other' && !dev.isMaster" :href="previewDetail.url"
-                       download>文件类型不支持预览，点击下载</a>
-                    <a v-show="showPreviewCd()==='other' && dev.isMaster" href="javascript:void(0)"
-                       @click="clickDownloadEvent(previewDetail.url)">
-                        文件类型不支持预览，点击下载
+                <button type="button" class="modal-close" @click="showHistoryTextModal = false">
+                    <b-icon icon="x-lg"></b-icon>
+                </button>
+            </div>
+
+            <div class="history-list">
+                <div v-for="(syncDetail, idx) in reverseSyncDetails(historySyncCard.syncDetails)" :key="idx"
+                     class="history-item">
+                    <span class="history-time">{{ formatTime(syncDetail.timestamp) }}</span>
+                    <div class="history-content">{{ syncDetail.content }}</div>
+                </div>
+                <div v-if="!historyCount" class="empty-state">
+                    <b-icon icon="inbox" font-scale="1.6"></b-icon>
+                    <p>暂无历史记录</p>
+                </div>
+            </div>
+        </b-modal>
+
+        <!-- 文件预览 -->
+        <b-modal v-model="showPreviewModal" size="lg" centered hide-header hide-footer modal-class="app-modal">
+            <div class="modal-head">
+                <div class="modal-head-main">
+                    <span class="modal-icon">
+                        <b-icon :icon="getFileIcon(previewDetail.ext)"></b-icon>
+                    </span>
+                    <div class="modal-head-text">
+                        <div class="modal-title">{{ previewDetail.name || '文件预览' }}</div>
+                        <div class="modal-sub">{{ previewDetail.ext || '未知类型' }}</div>
+                    </div>
+                </div>
+                <button type="button" class="modal-close" @click="showPreviewModal = false">
+                    <b-icon icon="x-lg"></b-icon>
+                </button>
+            </div>
+
+            <div class="preview-stage">
+                <b-img v-if="showPreviewCd() === 'img'" id="preImg" class="preview-media"
+                       :src="previewDetail.url" :alt="previewDetail.name"></b-img>
+                <video v-else-if="showPreviewCd() === 'video'" class="preview-media"
+                       controls autoplay :src="previewDetail.url"></video>
+                <div v-else class="preview-other">
+                    <b-icon icon="file-earmark" font-scale="3"></b-icon>
+                    <p>该文件类型不支持在线预览</p>
+                    <a v-if="!dev.isMaster" class="btn btn-accent" :href="previewDetail.url" download>
+                        <b-icon icon="download"></b-icon>
+                        下载文件
+                    </a>
+                    <b-button v-else class="btn-accent" @click="clickDownloadEvent(previewDetail.url)">
+                        <b-icon icon="download"></b-icon>
+                        下载文件
+                    </b-button>
+                </div>
+            </div>
+
+            <div class="modal-actions">
+                <span class="modal-meta">
+                    <b-icon icon="display"></b-icon>
+                    {{ dev.isMaster ? '保存到本机' : '通过浏览器下载' }}
+                </span>
+                <div class="modal-actions-right">
+                    <b-button v-if="dev.isMaster && showPreviewCd() === 'img'" class="btn-soft" @click="copyImg">
+                        <b-icon icon="clipboard"></b-icon>
+                        复制图片
+                    </b-button>
+                    <b-button v-if="dev.isMaster && showPreviewCd() !== 'other'" class="btn-accent"
+                              @click="clickDownloadEvent(previewDetail.url)">
+                        <b-icon icon="download"></b-icon>
+                        下载
+                    </b-button>
+                    <a v-if="!dev.isMaster" class="btn btn-accent" :href="previewDetail.url" download>
+                        <b-icon icon="download"></b-icon>
+                        下载
                     </a>
                 </div>
-                <template
-                ></template>
-            </b-modal>
+            </div>
+        </b-modal>
 
-            <b-modal title="屏幕截图" scrollable size="xl" hide-footer v-model="showCaptureModal">
-                <div style="text-align: center" class="d-block text-center show-container">
-                    <b-button variant="info" v-show="choiceDev" class="mt-3" @click="shareEventCapture">
-                        分享至-{{ choiceDevShow }}
-                    </b-button>
-                    <b-img class="show-col" thumbnail fluid :src="captureTag" alt="capture Image"></b-img>
-                    <!--          <span v-html="captureTag"></span>-->
+        <!-- 屏幕截图 -->
+        <b-modal v-model="showCaptureModal" size="lg" centered hide-header hide-footer modal-class="app-modal">
+            <div class="modal-head">
+                <div class="modal-head-main">
+                    <span class="modal-icon"><b-icon icon="camera"></b-icon></span>
+                    <div class="modal-head-text">
+                        <div class="modal-title">屏幕截图</div>
+                        <div class="modal-sub">截图已保存，可分享给已选设备</div>
+                    </div>
                 </div>
-            </b-modal>
+                <button type="button" class="modal-close" @click="showCaptureModal = false">
+                    <b-icon icon="x-lg"></b-icon>
+                </button>
+            </div>
 
-            <b-modal title="直链调用" scrollable size="xl" hide-footer v-model="openUrlModal">
-                <div style="text-align: center" class="d-block text-center show-container">
-                    <b-button variant="info" class="mt-3" @click="openUrlEvent">
-                        打开链接
-                    </b-button>
-                    &nbsp;
-                    <b-button
-                            :data-clipboard-text="openUrlParams"
-                            id="COpenUrl"
-                            variant="success"
-                            class="mt-3"
-                            @click="copyText('COpenUrl')">
+            <div class="preview-stage capture-stage">
+                <b-img class="preview-media" :src="captureTag" alt="屏幕截图"></b-img>
+            </div>
+
+            <div class="modal-actions">
+                <span v-if="choiceDev" class="modal-meta">
+                    <b-icon icon="arrow-right"></b-icon>
+                    目标：{{ shortDeviceName(choiceDevShow) }}
+                </span>
+                <span v-else class="modal-meta">请先返回首页选择一个设备</span>
+                <b-button class="btn-accent" :disabled="!choiceDev" @click="shareEventCapture">
+                    <b-icon icon="arrow-up-right"></b-icon>
+                    分享截图
+                </b-button>
+            </div>
+        </b-modal>
+
+        <!-- 直链调用 -->
+        <b-modal v-model="openUrlModal" size="lg" centered hide-header hide-footer modal-class="app-modal">
+            <div class="modal-head">
+                <div class="modal-head-main">
+                    <span class="modal-icon"><b-icon icon="link45deg"></b-icon></span>
+                    <div class="modal-head-text">
+                        <div class="modal-title">直链调用</div>
+                        <div class="modal-sub">在目标设备上打开指定链接</div>
+                    </div>
+                </div>
+                <button type="button" class="modal-close" @click="openUrlModal = false">
+                    <b-icon icon="x-lg"></b-icon>
+                </button>
+            </div>
+
+            <div class="url-box">
+                <b-form-textarea v-model="openUrlParams" class="flat-textarea" rows="4" max-rows="10"
+                                 placeholder="https://"></b-form-textarea>
+            </div>
+
+            <div class="modal-actions">
+                <span class="modal-meta">
+                    <b-icon icon="info-circle"></b-icon>
+                    接收方会弹出链接确认框
+                </span>
+                <div class="modal-actions-right">
+                    <b-button id="COpenUrl" class="btn-soft" :data-clipboard-text="openUrlParams"
+                              @click="copyText('COpenUrl')">
+                        <b-icon icon="clipboard"></b-icon>
                         复制文本
                     </b-button>
-                    <hr>
-                    <h5>链接</h5>
-                    <b-textarea
-                            max-rows="20" v-model="openUrlParams"></b-textarea>
-
+                    <b-button class="btn-accent" @click="openUrlEvent">
+                        <b-icon icon="arrow-up-right"></b-icon>
+                        打开链接
+                    </b-button>
                 </div>
-            </b-modal>
-        </b-container>
-
+            </div>
+        </b-modal>
     </div>
 </template>
 
@@ -323,6 +525,26 @@ export default {
             openUrlParams: '',
             isMobile: navigator.userAgent.match(/(phone|pad|pod|iPhone|iPod|ios|iPad|Android|Mobile|BlackBerry|IEMobile|MQQBrowser|JUC|Fennec|wOSBrowser|BrowserNG|WebOS|Symbian|Windows Phone)/i),
             isIos: navigator.userAgent.match(/(iPhone|iPod|ios|iPadwOSBrowser)/i),
+        }
+    },
+    computed: {
+        sortedDevs() {
+            return [...(this.devs || [])].sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0))
+        },
+        onlineCount() {
+            return (this.devs || []).filter((de) => de.online).length
+        },
+        historyCount() {
+            return this.historySyncCard && this.historySyncCard.syncDetails
+                ? this.historySyncCard.syncDetails.length
+                : 0
+        },
+        selfSubtitle() {
+            let role = this.dev && this.dev.isMaster ? '文件可保存到本机' : '已加入同步'
+            if (!this.dev || !this.dev.show) {
+                return role
+            }
+            return `${this.deviceSubtitle(this.dev.show, this.dev.cate)} · ${role}`
         }
     },
     mounted() {
@@ -383,6 +605,159 @@ export default {
         },
     },
     methods: {
+        shortDeviceName(ua) {
+            if (!ua) {
+                return '未知设备'
+            }
+            let text = String(ua)
+            let os = ''
+            if (/iPhone/i.test(text)) {
+                os = 'iPhone'
+            } else if (/iPad/i.test(text)) {
+                os = 'iPad'
+            } else if (/Android/i.test(text)) {
+                os = 'Android'
+            } else if (/Macintosh|Mac OS X/i.test(text)) {
+                os = 'Mac'
+            } else if (/Windows/i.test(text)) {
+                os = 'Windows'
+            } else if (/Linux/i.test(text)) {
+                os = 'Linux'
+            }
+
+            let browser = ''
+            if (/Edg\//i.test(text)) {
+                browser = 'Edge'
+            } else if (/OPR\//i.test(text)) {
+                browser = 'Opera'
+            } else if (/Firefox\//i.test(text)) {
+                browser = 'Firefox'
+            } else if (/Chrome\//i.test(text)) {
+                browser = 'Chrome'
+            } else if (/Safari\//i.test(text)) {
+                browser = 'Safari'
+            }
+
+            if (os && browser) {
+                return `${os} · ${browser}`
+            }
+            if (os) {
+                return os
+            }
+            return text.length > 36 ? `${text.slice(0, 36)}…` : text
+        },
+        deviceSubtitle(ua, cate) {
+            let text = String(ua || '')
+            if (/Android/i.test(text)) {
+                let versionMatched = text.match(/Android\s+(\d+(?:\.\d+)*)/i)
+                let version = versionMatched ? versionMatched[1] : ''
+                let isHarmony = /HarmonyOS/i.test(text)
+                let model = ''
+                let paren = text.match(/\(([^)]*)\)/)
+                if (paren) {
+                    let parts = paren[1].split(';').map((part) => part.trim()).filter(Boolean)
+                    let androidIdx = parts.findIndex((part) => /^Android\b/i.test(part))
+                    let start = androidIdx >= 0 ? androidIdx + 1 : 0
+                    for (let i = start; i < parts.length; i++) {
+                        let candidate = parts[i].replace(/\s+Build\/.*$/i, '').trim()
+                        if (!candidate) {
+                            continue
+                        }
+                        // 跳过 WebView/精简 UA 标记、语言、系统名与 HMS 信息
+                        if (/^(wv|u|k)$/i.test(candidate)) {
+                            continue
+                        }
+                        if (/^[a-z]{2}(?:[-_][A-Za-z]{2,4})?$/i.test(candidate)) {
+                            continue
+                        }
+                        if (/^(HarmonyOS|HMSCore\b|Build\/)/i.test(candidate)) {
+                            continue
+                        }
+                        model = candidate
+                        break
+                    }
+                }
+                if (model && isHarmony) {
+                    return `${model} · HarmonyOS`
+                }
+                if (model && version) {
+                    return `${model} · Android ${version}`
+                }
+                if (model) {
+                    return model
+                }
+                if (isHarmony) {
+                    return 'HarmonyOS'
+                }
+                if (version) {
+                    return `Android ${version}`
+                }
+                return 'Android'
+            }
+
+            if (/iPhone|iPad|iPod/i.test(text)) {
+                let matched = text.match(/OS\s+(\d+(?:[_.]\d+)*)/i)
+                let version = matched ? matched[1].replace(/_/g, '.') : ''
+                let name = /iPad/i.test(text) ? 'iPadOS' : 'iOS'
+                return version ? `${name} ${version}` : name
+            }
+
+            if (/CrOS/i.test(text)) {
+                return 'ChromeOS'
+            }
+            if (/Macintosh|Mac OS X/i.test(text)) {
+                return 'macOS'
+            }
+            if (/Windows/i.test(text)) {
+                let matched = text.match(/Windows NT\s+([\d.]+)/i)
+                if (matched) {
+                    let versionMap = {'10.0': 'Windows 10/11', '6.3': 'Windows 8.1', '6.2': 'Windows 8', '6.1': 'Windows 7'}
+                    return versionMap[matched[1]] || `Windows NT ${matched[1]}`
+                }
+                return 'Windows'
+            }
+            if (/Linux/i.test(text)) {
+                return 'Linux'
+            }
+            return cate === 'phone' ? '手机' : '电脑'
+        },
+        copyShareUrl() {
+            if (!this.shareUrl) {
+                return
+            }
+            let done = () => {
+                this.$bvToast.toast('分享地址已复制', {
+                    title: '提示',
+                    variant: 'info',
+                    solid: true,
+                    autoHideDelay: 1600,
+                })
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(this.shareUrl).then(done).catch(() => this.fallbackCopyText(this.shareUrl, done))
+            } else {
+                this.fallbackCopyText(this.shareUrl, done)
+            }
+        },
+        fallbackCopyText(text, done) {
+            let textarea = document.createElement('textarea')
+            textarea.value = text
+            textarea.style.position = 'fixed'
+            textarea.style.opacity = '0'
+            document.body.appendChild(textarea)
+            textarea.select()
+            try {
+                document.execCommand('copy')
+                done()
+            } catch (e) {
+                console.log('copy text err', e)
+            }
+            document.body.removeChild(textarea)
+        },
+        clearChoiceDev() {
+            this.choiceDev = null
+            this.choiceDevShow = null
+        },
         reverseSyncDetails(syncDetails) {
             if (syncDetails) {
                 return [...syncDetails].reverse()
@@ -604,8 +979,17 @@ export default {
             ))
         },
         formatTime(timestamp) {
+            if (!timestamp) {
+                return ''
+            }
             let date = new Date(timestamp)
-            return date.toTimeString().replace('(中国标准时间)', '')
+            let pad = (n) => String(n).padStart(2, '0')
+            let time = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+            let now = new Date()
+            let sameDay = date.getFullYear() === now.getFullYear()
+                && date.getMonth() === now.getMonth()
+                && date.getDate() === now.getDate()
+            return sameDay ? time : `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${time}`
         },
         clickChoiceDev: function (dev) {
             if (this.choiceDev === dev.devId) {
@@ -747,88 +1131,1250 @@ export default {
 }
 </script>
 <style scoped>
+.home-page {
+    --bg: #f7f9fa;
+    --panel: #ffffff;
+    --line: #e8edf1;
+    --line-soft: #f1f4f7;
+    --text: #26313c;
+    --muted: #8b95a4;
+    --accent: #2ea88a;
+    --accent-dark: #238a70;
+    --accent-soft: #e8f6f1;
+    --danger: #dd5f65;
+    --danger-soft: #fdeeee;
 
-.sync-input-row {
-    margin-top: 12px;
+    box-sizing: border-box;
+    min-height: 100vh;
+    margin-top: -60px;
+    padding: 26px 28px 40px;
+    background: var(--bg);
+    color: var(--text);
+    text-align: left;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
 }
 
-.sync-show-row {
-    margin-top: 8px;
+.home-page *,
+.home-page *::before,
+.home-page *::after {
+    box-sizing: border-box;
 }
 
-.file-show-link {
+.home-shell {
+    max-width: 1060px;
+    margin: 0 auto;
+}
+
+/* ---------- 顶栏 ---------- */
+.app-header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    box-shadow: 0 2px 6px rgba(46, 168, 138, 0.25);
+}
+
+.brand-text {
+    display: flex;
+    flex-direction: column;
+}
+
+.brand-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    color: var(--text);
+}
+
+.brand-sub {
+    margin-top: 1px;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.share-quick {
+    flex: 1 1 260px;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 8px 0 12px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    color: var(--muted);
+}
+
+.share-icon {
+    flex-shrink: 0;
+    color: var(--accent);
+    font-size: 14px;
+}
+
+.share-url {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    color: #4a5563;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
+.icon-btn {
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: #9aa4b1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.icon-btn:hover {
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+}
+
+.conn-pill {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: #fff;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 11.5px;
+}
+
+.conn-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #c8d0d8;
+}
+
+.conn-pill.online {
+    color: var(--accent-dark);
+    background: var(--accent-soft);
+    border-color: transparent;
+}
+
+.conn-pill.online .conn-dot {
+    background: #3ecf9a;
+    box-shadow: 0 0 0 3px rgba(62, 207, 154, 0.18);
+}
+
+/* ---------- 布局 ---------- */
+.home-grid {
+    display: grid;
+    grid-template-columns: 290px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.side-col,
+.main-col {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+.panel {
+    padding: 16px 18px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+}
+
+.panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.panel-title {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.panel-title .b-icon {
+    color: var(--accent);
+}
+
+.count-pill {
+    flex-shrink: 0;
+    min-width: 20px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: #eef3f5;
+    color: #5c6a78;
+    font-size: 11px;
+    font-weight: 500;
+    text-align: center;
+}
+
+.panel-hint {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 10px 2px 0;
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: var(--muted);
+}
+
+.panel-hint .b-icon {
+    margin-top: 2px;
+    flex-shrink: 0;
+}
+
+.panel-foot {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line-soft);
+}
+
+/* ---------- 二维码 ---------- */
+.qr-box {
+    display: flex;
+    justify-content: center;
+    padding: 2px 0 12px;
+}
+
+.qr-box ::v-deep img,
+.qr-box ::v-deep canvas {
+    display: block;
+    border-radius: 8px;
+}
+
+/* ---------- 设备列表 ---------- */
+.device-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 300px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.device-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: #f8fafb;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.device-item:hover:not(:disabled) {
+    background: #f2f8f6;
+}
+
+.device-item.selected {
+    background: var(--accent-soft);
+    border-color: rgba(46, 168, 138, 0.3);
+}
+
+.device-item.offline {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.device-item:focus {
+    outline: none;
+}
+
+.device-item:focus-visible {
+    outline: 2px solid rgba(46, 168, 138, 0.35);
+    outline-offset: 1px;
+}
+
+.device-avatar {
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: #eef2f5;
+    color: #5f6c7a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.device-item.selected .device-avatar {
+    background: #fff;
+    color: var(--accent-dark);
+}
+
+.device-meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.device-name {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.device-sub {
+    margin-top: 1px;
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.device-state {
+    flex-shrink: 0;
+    width: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent-dark);
+    font-size: 13px;
+}
+
+.state-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #c8d0d8;
+}
+
+.device-item:not(.offline):not(.selected) .state-dot {
+    background: #3ecf9a;
+}
+
+.empty-state {
+    padding: 22px 10px;
+    text-align: center;
+    color: var(--muted);
+}
+
+.empty-state .b-icon {
+    color: #c3ccd6;
+}
+
+.empty-state p {
+    margin: 8px 0 2px;
+    font-size: 12.5px;
+    color: #6c7887;
+}
+
+.empty-state small {
+    font-size: 11.5px;
+}
+
+.empty-state.select-hint {
+    padding: 20px;
+    background: #fafcfd;
+    border: 1px dashed #dfe7ee;
+    border-radius: 10px;
+}
+
+/* ---------- 当前设备 ---------- */
+.self-panel {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 18px;
+}
+
+.self-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.self-avatar {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+}
+
+.self-meta {
+    min-width: 0;
+}
+
+.self-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.self-sub {
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--muted);
+}
+
+.master-chip,
+.online-chip {
+    flex-shrink: 0;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.master-chip {
+    color: var(--accent-dark);
+    background: var(--accent-soft);
+}
+
+.online-chip {
+    color: #5c6a78;
+    background: #eef3f5;
+}
+
+/* ---------- 目标设备 ---------- */
+.target-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 55%;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    font-size: 11.5px;
+    font-weight: 500;
+}
+
+.target-chip .b-icon {
+    flex-shrink: 0;
+    font-size: 11px;
+}
+
+.target-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.target-chip.muted {
+    background: #f1f4f6;
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.chip-clear {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(46, 168, 138, 0.14);
+    color: var(--accent-dark);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    cursor: pointer;
+}
+
+.chip-clear:hover {
+    background: rgba(46, 168, 138, 0.26);
+}
+
+/* ---------- 文本输入 ---------- */
+.composer {
+    padding: 10px 12px;
+    background: #f8fafb;
+    border: 1px solid #eef2f5;
+    border-radius: 11px;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.composer:focus-within {
+    background: #fff;
+    border-color: rgba(46, 168, 138, 0.35);
+}
+
+.composer.disabled {
+    background: #f5f7f8;
+}
+
+.home-page ::v-deep .flat-textarea {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--text);
+    resize: vertical;
+}
+
+.home-page ::v-deep .flat-textarea:focus {
+    border: 0;
+    box-shadow: none;
+}
+
+.home-page ::v-deep .flat-textarea:disabled {
+    background: transparent;
+    color: #9aa4b1;
+    cursor: not-allowed;
+}
+
+/* ---------- 收到的文本 ---------- */
+.message-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.message-card {
+    padding: 12px 14px;
+    background: #fbfcfd;
+    border: 1px solid var(--line-soft);
+    border-radius: 12px;
+}
+
+.message-head,
+.file-group-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.msg-avatar {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+}
+
+.msg-from {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.msg-time {
+    flex-shrink: 0;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.msg-actions {
+    flex-shrink: 0;
+    display: flex;
+    gap: 2px;
+}
+
+.msg-action {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #9aa4b1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.msg-action:hover {
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+}
+
+.message-body {
+    font-size: 13px;
+    line-height: 1.75;
+    color: #3a4552;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.message-translate {
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px dashed rgba(46, 168, 138, 0.35);
+    cursor: pointer;
+}
+
+.message-translate:hover {
+    color: var(--accent-dark);
+    border-bottom-style: solid;
+}
+
+.popover-title {
+    font-size: 11.5px;
+}
+
+/* ---------- 文件 ---------- */
+.file-group + .file-group {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line-soft);
+}
+
 .file-list {
-    margin-top: 10px;
-    border-top: 1px solid #eee;
-    border-bottom: 1px solid #eee;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
 }
 
 .file-item {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 0;
+    gap: 10px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    background: #f8fafb;
 }
 
-.file-item + .file-item {
-    border-top: 1px solid #eee;
+.file-icon {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: #fff;
+    border: 1px solid var(--line-soft);
+    color: var(--accent-dark);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
 }
 
-.file-item-name {
+.file-meta {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.file-name {
+    font-size: 12.5px;
+    color: var(--text);
+    text-decoration: none;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    text-align: left;
 }
 
-.file-item-name a {
-    color: inherit;
-    text-decoration: none;
-}
-
-.file-item-name a:hover {
+.file-name:hover {
+    color: var(--accent-dark);
     text-decoration: underline;
 }
 
-.file-item-idx {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 18px;
-    height: 18px;
+.file-sub {
     font-size: 11px;
-    border-radius: 4px;
-    background: #e9ecef;
-    color: #6c757d;
-    margin-right: 6px;
-    font-weight: 500;
-    vertical-align: middle;
+    color: var(--muted);
 }
 
-.file-item-actions {
+.file-actions {
     flex-shrink: 0;
     display: flex;
     gap: 6px;
-    align-items: center;
 }
 
-.show-container {
+/* ---------- 上传组件 ---------- */
+.home-page ::v-deep .sync-uploader .uploader-drop {
+    padding: 18px 16px;
+    border: 1.5px dashed #dbe3ea;
+    border-radius: 12px;
+    background: #fafcfd;
+    text-align: center;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.home-page ::v-deep .sync-uploader .uploader-drop:hover,
+.home-page ::v-deep .sync-uploader .uploader-dragover {
+    border-color: var(--accent);
+    background: #f5fbf9;
+}
+
+.drop-icon {
+    width: 42px;
+    height: 42px;
+    margin: 0 auto 8px;
+    border-radius: 12px;
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+}
+
+.drop-title {
+    margin: 0 0 10px;
+    font-size: 12.5px;
+    color: var(--muted);
+}
+
+.drop-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.home-page ::v-deep .uploader-btn.upload-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 12px;
+    font-size: 12.5px;
+    color: #4a5563;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.home-page ::v-deep .uploader-btn.upload-chip:hover {
+    color: var(--accent-dark);
+    background: #f7fcfb;
+    border-color: rgba(46, 168, 138, 0.4);
+}
+
+.home-page ::v-deep .uploader-list {
+    margin-top: 10px;
+}
+
+.home-page ::v-deep .uploader-list > ul > li {
+    margin-bottom: 6px;
+    border: 1px solid var(--line-soft);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.home-page ::v-deep .uploader-file {
+    height: 44px;
+    line-height: 44px;
+    border-bottom: 0;
+}
+
+.home-page ::v-deep .uploader-file-progress {
+    background: var(--accent-soft);
+}
+
+.home-page ::v-deep .uploader-file-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px;
+}
+
+.home-page ::v-deep .uploader-file-name {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    text-indent: 0;
+    font-size: 12.5px;
+    color: var(--text);
+}
+
+.home-page ::v-deep .uploader-file-size {
+    width: auto;
+    text-indent: 0;
+    font-size: 11.5px;
+    color: var(--muted);
+}
+
+.home-page ::v-deep .uploader-file-meta {
+    display: none;
+}
+
+.home-page ::v-deep .uploader-file-status {
+    width: auto;
+    text-indent: 0;
+    font-size: 11.5px;
+    color: var(--muted);
+}
+
+.home-page ::v-deep .uploader-file-status em,
+.home-page ::v-deep .uploader-file-status i {
+    margin-left: 6px;
+    font-style: normal;
+    color: var(--muted);
+}
+
+.home-page ::v-deep .uploader-file-actions {
+    width: auto;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+}
+
+.home-page ::v-deep .uploader-file-actions > span {
+    float: none;
+    margin-top: 0;
+    margin-right: 0;
+}
+
+.home-page ::v-deep .uploader-file[status="success"] .uploader-file-status > span {
+    display: none;
+}
+
+.home-page ::v-deep .uploader-file[status="success"] .uploader-file-status::after {
+    content: "已上传";
+    color: var(--accent-dark);
+}
+
+/* ---------- 按钮 ---------- */
+.home-page ::v-deep .btn {
+    padding: 6px 14px;
+    font-size: 12.5px;
+    border-radius: 8px;
+    box-shadow: none !important;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.home-page ::v-deep .btn-accent {
+    color: #fff;
+    background: var(--accent);
+    border: 1px solid var(--accent);
+}
+
+.home-page ::v-deep .btn-accent:hover,
+.home-page ::v-deep .btn-accent:focus {
+    color: #fff;
+    background: var(--accent-dark);
+    border-color: var(--accent-dark);
+}
+
+.home-page ::v-deep .btn-soft {
+    color: #4a5563;
+    background: #fff;
+    border: 1px solid var(--line);
+}
+
+.home-page ::v-deep .btn-soft:hover {
+    color: var(--text);
+    background: #f6f9fa;
+    border-color: #dce3e9;
+}
+
+.home-page ::v-deep .btn-text-danger {
+    padding: 4px 8px;
+    font-size: 11.5px;
+    color: var(--danger);
+    background: transparent;
+    border: 1px solid transparent;
+}
+
+.home-page ::v-deep .btn-text-danger:hover {
+    color: #c94a4f;
+    background: var(--danger-soft);
+}
+
+.home-page ::v-deep .btn-mini {
+    padding: 4px 10px;
+    font-size: 12px;
+}
+
+/* ---------- 弹窗内容 ---------- */
+.modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 20px 14px;
+    border-bottom: 1px solid var(--line-soft);
+}
+
+.modal-head-main {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.modal-icon {
+    flex-shrink: 0;
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+}
+
+.modal-head-text {
+    min-width: 0;
+}
+
+.modal-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.modal-sub {
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.modal-close {
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #9aa4b1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.modal-close:hover {
+    background: #f1f4f6;
+    color: var(--text);
+}
+
+.preview-stage {
     display: flex;
     justify-content: center;
-    align-content: center;
-    height: 90%;
+    align-items: center;
+    max-height: 56vh;
+    padding: 16px 20px;
+    overflow: auto;
+    background: #fbfcfd;
 }
 
-.show-col {
-    margin-top: 12px;
-    max-height: 100%;
+.capture-stage {
+    background: #f5f7f8;
+}
+
+.preview-media {
+    display: block;
     max-width: 100%;
+    max-height: 52vh;
+    border-radius: 10px;
+}
+
+.preview-other {
+    padding: 26px 0;
+    text-align: center;
+    color: var(--muted);
+}
+
+.preview-other .b-icon {
+    color: #c3ccd6;
+}
+
+.preview-other p {
+    margin: 10px 0 16px;
+    font-size: 13px;
+}
+
+.modal-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 20px 18px;
+    border-top: 1px solid var(--line-soft);
+}
+
+.modal-actions-right {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.modal-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    color: var(--muted);
+}
+
+.url-box {
+    padding: 16px 20px 4px;
+}
+
+.url-box ::v-deep .flat-textarea {
+    padding: 10px 12px;
+    background: #fafcfd;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font-size: 12.5px;
+    line-height: 1.7;
+    resize: vertical;
+}
+
+.url-box ::v-deep .flat-textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(46, 168, 138, 0.12);
+}
+
+.history-list {
+    max-height: 62vh;
+    padding: 8px 20px 20px;
+    overflow-y: auto;
+}
+
+.history-item {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line-soft);
+}
+
+.history-item:last-child {
+    border-bottom: 0;
+}
+
+.history-time {
+    display: block;
+    margin-bottom: 5px;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.history-content {
+    font-size: 13px;
+    line-height: 1.7;
+    color: #3a4552;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+/* ---------- 窄屏 ---------- */
+@media (max-width: 820px) {
+    .home-page {
+        padding: 18px 16px 30px;
+    }
+
+    .home-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .side-col {
+        order: 1;
+    }
+
+    .main-col {
+        order: 2;
+    }
+
+    .share-quick {
+        order: 3;
+        flex-basis: 100%;
+    }
+
+    .conn-pill {
+        margin-left: auto;
+    }
+}
+
+@media (max-width: 520px) {
+    .app-header {
+        gap: 10px;
+    }
+
+    .brand-sub {
+        display: none;
+    }
+
+    .panel {
+        padding: 14px;
+        border-radius: 12px;
+    }
+
+    .target-chip {
+        max-width: 50%;
+    }
+
+    .file-item {
+        flex-wrap: wrap;
+    }
+
+    .file-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    .modal-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .modal-actions-right {
+        justify-content: flex-end;
+        margin-left: 0;
+    }
+}
+</style>
+
+<style>
+.app-modal {
+    --accent: #2ea88a;
+    --accent-dark: #238a70;
+    --accent-soft: #e8f6f1;
+    --line: #e8edf1;
+}
+
+.app-modal .modal-content {
+    border: 0;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(20, 35, 50, 0.22);
+}
+
+.app-modal .btn {
+    padding: 6px 14px;
+    font-size: 12.5px;
+    border-radius: 8px;
+    box-shadow: none !important;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.app-modal .btn-accent {
+    color: #fff;
+    background: var(--accent);
+    border: 1px solid var(--accent);
+}
+
+.app-modal .btn-accent:hover,
+.app-modal .btn-accent:focus {
+    color: #fff;
+    background: var(--accent-dark);
+    border-color: var(--accent-dark);
+}
+
+.app-modal .btn-accent:disabled {
+    opacity: 0.55;
+}
+
+.app-modal .btn-soft {
+    color: #4a5563;
+    background: #fff;
+    border: 1px solid var(--line);
+}
+
+.app-modal .btn-soft:hover {
+    color: #26313c;
+    background: #f6f9fa;
+    border-color: #dce3e9;
+}
+
+.app-modal .modal-body {
+    padding: 0;
+}
+
+.app-modal .modal-dialog {
+    max-width: 760px;
+}
+
+@media (max-width: 767px) {
+    .app-modal .modal-dialog {
+        max-width: none;
+        margin: 12px;
+    }
 }
 </style>

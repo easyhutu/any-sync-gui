@@ -162,13 +162,13 @@
                                 <div class="row-item" :class="{ disabled: copyImgMode === 'original' }">
                                     <div class="row-label">
                                         <span>最长边</span>
-                                        <small>超过该尺寸的图片会等比缩小后复制</small>
+                                        <small>超过该尺寸的图片会等比缩小后复制；选手机长边可让粘贴大小接近手机屏幕</small>
                                     </div>
                                     <div class="row-control">
                                         <b-form-select v-model="copyImgMaxEdge"
                                                        :options="maxEdgeOptions"
                                                        :disabled="copyImgMode === 'original'"
-                                                       class="ctl-select"
+                                                       class="ctl-select ctl-select-wide"
                                                        @change="saveCopyImgCfg"></b-form-select>
                                     </div>
                                 </div>
@@ -375,10 +375,26 @@ export default {
         },
         maxEdgeOptions() {
             return [
-                {value: 1280, text: '1280 px'},
-                {value: 1600, text: '1600 px'},
-                {value: 1920, text: '1920 px'},
-                {value: 2560, text: '2560 px'}
+                {
+                    label: '手机屏幕尺寸（长边）',
+                    options: [
+                        {value: 800, text: '800 px · 360×800 安卓常见'},
+                        {value: 844, text: '844 px · 390×844 iPhone 12/13/14'},
+                        {value: 852, text: '852 px · 393×852 iPhone 14 Pro/15/16'},
+                        {value: 896, text: '896 px · 414×896 iPhone XR/11'},
+                        {value: 915, text: '915 px · 412×915 Pixel'},
+                        {value: 932, text: '932 px · 430×932 iPhone Pro Max'}
+                    ]
+                },
+                {
+                    label: '高清尺寸',
+                    options: [
+                        {value: 1280, text: '1280 px'},
+                        {value: 1600, text: '1600 px'},
+                        {value: 1920, text: '1920 px'},
+                        {value: 2560, text: '2560 px'}
+                    ]
+                }
             ]
         },
         copyImgSample() {
@@ -386,8 +402,8 @@ export default {
                 return '当前设置：保持原始像素，不缩放'
             }
             let maxEdge = parseInt(this.copyImgMaxEdge) || 1600
-            let width = 1080
-            let height = 2400
+            let width = 1179
+            let height = 2556
             let longest = Math.max(width, height)
             if (longest <= maxEdge) {
                 return `示例：${width} × ${height} 的截图无需缩放`
@@ -790,19 +806,6 @@ export default {
     overflow-y: auto;
 }
 
-.settings-main::-webkit-scrollbar {
-    width: 8px;
-}
-
-.settings-main::-webkit-scrollbar-thumb {
-    background: #d9e0e6;
-    border-radius: 4px;
-}
-
-.settings-main::-webkit-scrollbar-track {
-    background: transparent;
-}
-
 .page-head {
     margin-bottom: 20px;
 }
@@ -1043,6 +1046,10 @@ export default {
     width: 120px;
 }
 
+.ctl-select-wide {
+    width: 270px;
+}
+
 .ctl-port {
     width: 110px;
 }
@@ -1222,6 +1229,7 @@ export default {
     }
 
     .ctl-input,
+    .ctl-select-wide,
     .path-control {
         width: 100%;
         max-width: 100%;
