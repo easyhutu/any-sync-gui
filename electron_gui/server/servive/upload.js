@@ -1,9 +1,7 @@
 const multer = require('multer')
-const {getDeviceInfo} = require('./../utils')
+const {getDeviceInfo, buildStoredFileName, originalNameFromStored} = require('./../utils')
 const {Devs} = require('./../model')
 const {resourcesPath, ipcRemoteFunc} = require('./../config')
-
-const {ipcRenderer} = require('electron')
 
 const storage = multer.diskStorage({
     fieldSize: 1024 * 1024 * 1025,
@@ -12,12 +10,9 @@ const storage = multer.diskStorage({
     },
     filename: function (req, file, cb) {
         let devInfo = getDeviceInfo(req)
-        if (!devInfo.deviceId) {
-            return
-        }
-
-        let filename = req.body.filename.replace(' ', '')
-        cb(null, devInfo.deviceId + '_' + filename);
+        let originalName = (typeof req.body.filename === 'string' && req.body.filename) || file.originalname
+        // 文件名带上时间戳：同名文件不会互相覆盖；同时过滤路径分隔符，防止写出 resources 目录
+        cb(null, buildStoredFileName(devInfo.deviceId, originalName));
     }
 
 })
@@ -25,10 +20,14 @@ const storage = multer.diskStorage({
 const uploadHandler = multer({storage})
 
 function uploadFunc(req, res, next) {
+    if (!req.file) {
+        res.status(400).send('no file uploaded')
+        return
+    }
     let devInfo = getDeviceInfo(req)
     let fileInfo = req.file
     let fileHash = `dl/${fileInfo.filename}`
-    Devs.uploadEvent(devInfo.deviceId, fileInfo.filename.substring(33), fileHash, fileInfo.size)
+    Devs.uploadEvent(devInfo.deviceId, originalNameFromStored(fileInfo.filename), fileHash, fileInfo.size)
     res.send(fileHash)
 }
 

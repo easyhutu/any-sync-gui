@@ -132,7 +132,8 @@
             <b-row class="sync-input-row" style="text-align: left">
                 <b-col>
                     <b-badge pill variant="warning">同步文件</b-badge>
-                    <uploader v-show="choiceDev" :options="uploadOptions" @file-success="onFileUploadSuccess"
+                    <uploader ref="uploader" v-show="choiceDev" :options="uploadOptions"
+                              @file-added="onFileAdded" @file-success="onFileUploadSuccess"
                               class="sync-uploader">
                         <uploader-unsupport></uploader-unsupport>
                         <uploader-drop>
@@ -149,6 +150,11 @@
                                 <b-icon variant="primary" icon="folder"></b-icon>
                                 文件夹
                             </uploader-btn>
+                            <b-button size="sm" variant="outline-danger" style="margin-left: 10px"
+                                      @click="clearUploadList">
+                                <b-icon icon="trash"></b-icon>
+                                清空列表
+                            </b-button>
                         </uploader-drop>
                         <uploader-list></uploader-list>
                     </uploader>
@@ -220,7 +226,7 @@
                     <a v-show="showPreviewCd()==='other' && !dev.isMaster" :href="previewDetail.url"
                        download>文件类型不支持预览，点击下载</a>
                     <a v-show="showPreviewCd()==='other' && dev.isMaster" href="javascript:void(0)"
-                       @click="clickDownloadEvent(genUrl('/'+syncDetail.fileHash))">
+                       @click="clickDownloadEvent(previewDetail.url)">
                         文件类型不支持预览，点击下载
                     </a>
                 </div>
@@ -283,6 +289,7 @@ export default {
             choiceDev: null,
             choiceDevShow: null,
             syncText: '',
+            syncTextTimer: null,
             uploadOptions: {
                 target: `${window.location.origin}/upload`,
                 testChunks: false,
@@ -306,6 +313,7 @@ export default {
             previewDetail: {url: null, ext: '', name: ''},
             transInfo: {},
             enableTranslate: false,
+            copyImgCfg: {mode: 'maxEdge', maxEdge: 1600},
             showCaptureModal: false,
             showHistoryTextModal: false,
             historySyncCard: {},
@@ -340,9 +348,27 @@ export default {
             }
         }, 1000 * 3)
     },
+    beforeDestroy() {
+        if (this.syncTextTimer) {
+            clearTimeout(this.syncTextTimer)
+            this.syncTextTimer = null
+        }
+    },
     watch: {
         syncText() {
-            if (this.syncText && this.choiceDev) {
+            // 防抖：停止输入 500ms 后再同步，避免每次按键都推送全文、把历史记录刷满中间态
+            if (this.syncTextTimer) {
+                clearTimeout(this.syncTextTimer)
+                this.syncTextTimer = null
+            }
+            if (!this.syncText || !this.choiceDev) {
+                return
+            }
+            this.syncTextTimer = setTimeout(() => {
+                this.syncTextTimer = null
+                if (!this.syncText || !this.choiceDev || !this.ws) {
+                    return
+                }
                 this.ws.send(JSON.stringify(
                     {
                         msgEvent: this.wsMsgType.sync,
@@ -353,7 +379,7 @@ export default {
                         }
                     }
                 ))
-            }
+            }, 500)
         },
     },
     methods: {
@@ -385,64 +411,96 @@ export default {
                 clipboard.destroy();
             });
         },
-        // 剪切板复制只支持image/png图片，如果是其他格式需要先试用canvas绘制转化成png
+        // 复制图片：按设置等比缩放后写入剪贴板（剪贴板稳定支持的是 image/png）
         copyImg() {
             let imgEle = document.getElementById('preImg')
-            console.log(imgEle.src)
+            if (!imgEle || !imgEle.src) {
+                return
+            }
             let xxhr = new XMLHttpRequest()
             xxhr.open('GET', imgEle.src)
             xxhr.responseType = 'blob'
             xxhr.onload = () => {
-                if (xxhr.readyState === 4 && xxhr.status === 200) {
-                    console.log(xxhr.response)
-                    let resp = xxhr.response
-                    if (resp.type === 'image/png') {
-                        let data = new ClipboardItem({[resp.type]: resp})
-                        navigator.clipboard.write([data]).then(() => {
-                            this.$bvToast.toast('复制成功', {
-                                title: '提示',
-                                variant: 'info',
-                                solid: true,
-                                autoHideDelay: 2000,
-                            })
-                        }).catch(err => {
-                            alert(err)
-                        })
-                    } else {
-                        createImageBitmap(xxhr.response).then((imageBitmap) => {
-                            console.log(imageBitmap.height, imageBitmap.width)
-                            let canvas = document.createElement('canvas');
-                            canvas.width = imageBitmap.width
-                            canvas.height = imageBitmap.height
-                            // canvas绘制上下文
-                            let context = canvas.getContext('2d');
-                            // 图片绘制
-                            context.drawImage(imageBitmap, 0, 0);
-                            // 转为Blob数据
-                            canvas.toBlob(blob => {
-                                // 使用剪切板API进行复制
-                                const data = [new ClipboardItem({
-                                    ['image/png']: blob
-                                })];
-
-                                navigator.clipboard.write(data).then(() => {
-                                    this.$bvToast.toast('复制成功', {
-                                        title: '提示',
-                                        variant: 'info',
-                                        solid: true,
-                                        autoHideDelay: 2000,
-                                    })
-                                }, function (err) {
-                                    alert(err)
-                                });
-                            });
-                        })
-
-                    }
-
+                if (xxhr.readyState !== 4 || xxhr.status !== 200) {
+                    return
                 }
+                this.copyImageBlob(xxhr.response).then(() => {
+                    this.$bvToast.toast('复制成功', {
+                        title: '提示',
+                        variant: 'info',
+                        solid: true,
+                        autoHideDelay: 2000,
+                    })
+                }).catch(err => {
+                    console.log('copy img err', err)
+                    alert(err && err.message ? err.message : err)
+                })
             }
+            xxhr.onerror = () => alert('图片读取失败')
             xxhr.send()
+        },
+        getCopyImgSize(width, height) {
+            let cfg = this.copyImgCfg || {}
+            let maxEdge = parseInt(cfg.maxEdge) || 1600
+            if (cfg.mode === 'original' || maxEdge <= 0) {
+                return {width: width, height: height}
+            }
+            let longest = Math.max(width, height)
+            if (longest <= maxEdge) {
+                return {width: width, height: height}
+            }
+            let scale = maxEdge / longest
+            return {
+                width: Math.max(1, Math.round(width * scale)),
+                height: Math.max(1, Math.round(height * scale))
+            }
+        },
+        copyImageBlob(blob) {
+            if (typeof ClipboardItem === 'undefined' || !navigator.clipboard || !navigator.clipboard.write) {
+                return Promise.reject(new Error('当前环境不支持复制图片'))
+            }
+            let cfg = this.copyImgCfg || {}
+            // 保持原图且本身是 png：直接复制，无需解码和重编码
+            if (cfg.mode === 'original' && blob.type === 'image/png') {
+                return navigator.clipboard.write([new ClipboardItem({'image/png': blob})])
+            }
+            if (typeof createImageBitmap !== 'function') {
+                return Promise.reject(new Error('当前环境不支持复制图片'))
+            }
+            return createImageBitmap(blob).then((bitmap) => {
+                let size = this.getCopyImgSize(bitmap.width, bitmap.height)
+                let needResize = size.width !== bitmap.width || size.height !== bitmap.height
+
+                // 无需缩放且本身是 png 时直接复制原图，避免重编码
+                if (!needResize && blob.type === 'image/png') {
+                    if (bitmap.close) {
+                        bitmap.close()
+                    }
+                    return navigator.clipboard.write([new ClipboardItem({'image/png': blob})])
+                }
+
+                let canvas = document.createElement('canvas')
+                canvas.width = size.width
+                canvas.height = size.height
+                let context = canvas.getContext('2d')
+                context.imageSmoothingEnabled = true
+                context.imageSmoothingQuality = 'high'
+                context.drawImage(bitmap, 0, 0, size.width, size.height)
+                if (bitmap.close) {
+                    bitmap.close()
+                }
+                return new Promise((resolve, reject) => {
+                    canvas.toBlob((pngBlob) => {
+                        if (pngBlob) {
+                            resolve(pngBlob)
+                        } else {
+                            reject(new Error('图片编码失败'))
+                        }
+                    }, 'image/png')
+                }).then((pngBlob) => {
+                    return navigator.clipboard.write([new ClipboardItem({'image/png': pngBlob})])
+                })
+            })
         },
         clickDownloadEvent(url) {
             this.$http.post(this.genUrl('/download/master'), {
@@ -469,6 +527,9 @@ export default {
             window.open(this.openUrlParams, '_blank', 'noopener,noreferrer')
         },
         shareEventCapture() {
+            if (!this.ws || !this.choiceDev) {
+                return
+            }
             this.showCaptureModal = false
             this.ws.send(JSON.stringify(
                 {
@@ -496,7 +557,7 @@ export default {
             if (['.jpg', '.png', '.jpeg', '.webp'].indexOf(this.previewDetail.ext.toLowerCase()) !== -1) {
                 return 'img'
             }
-            if (['.mp4', '.av', '.mov'].indexOf(this.previewDetail.ext.toLowerCase()) !== -1) {
+            if (['.mp4', '.avi', '.mov', '.mkv', '.webm'].indexOf(this.previewDetail.ext.toLowerCase()) !== -1) {
                 return 'video'
             }
             return 'other';
@@ -508,15 +569,36 @@ export default {
             this.previewDetail.url = this.genUrl('/' + fileHash)
             this.previewDetail.name = fileName
         },
+        clearUploadList() {
+            const uploaderInstance = this.$refs.uploader
+            if (uploaderInstance && uploaderInstance.uploader) {
+                const fileList = [...uploaderInstance.uploader.fileList]
+                fileList.forEach(file => {
+                    file.cancel()
+                    uploaderInstance.uploader.removeFile(file)
+                })
+            }
+        },
+        onFileAdded(file) {
+            // 固化添加文件时选中的目标设备，避免上传过程中切换目标导致发错设备
+            if (file) {
+                file.targetDevId = this.choiceDev
+            }
+        },
         onFileUploadSuccess(rootFile, file, response) {
             console.log('upload success', response)
+            let toDevId = (file && file.targetDevId) || this.choiceDev
+            if (!toDevId || !this.ws) {
+                console.log('skip file sync: no target device or ws disconnected', toDevId)
+                return
+            }
             this.ws.send(JSON.stringify(
                 {
                     msgEvent: this.wsMsgType.sync,
                     content: {
                         syncType: 'file',
                         fileHash: response,
-                        toDevId: this.choiceDev
+                        toDevId: toDevId
                     }
                 }
             ))
@@ -526,10 +608,13 @@ export default {
             return date.toTimeString().replace('(中国标准时间)', '')
         },
         clickChoiceDev: function (dev) {
-            this.choiceDev = dev.devId
-            this.choiceDevShow = dev.show
-            console.log('choece dev', dev.devId)
-
+            if (this.choiceDev === dev.devId) {
+                this.choiceDev = null
+                this.choiceDevShow = null
+            } else {
+                this.choiceDev = dev.devId
+                this.choiceDevShow = dev.show
+            }
         },
         genDevIcon(cate) {
             switch (cate) {
@@ -590,6 +675,13 @@ export default {
             })
             this.$http.get(this.genUrl('/setting')).then(resp => {
                 this.enableTranslate = resp.data.baiduCfg ? resp.data.baiduCfg.enableBaiduTrans : false
+                let copyCfg = resp.data.copyImgCfg
+                if (copyCfg && copyCfg.mode) {
+                    this.copyImgCfg = {
+                        mode: copyCfg.mode === 'original' ? 'original' : 'maxEdge',
+                        maxEdge: parseInt(copyCfg.maxEdge) || 1600
+                    }
+                }
             })
         },
         initWsEvent: function () {
@@ -615,6 +707,12 @@ export default {
                     case this.wsMsgType.anySetting: {
                         if (msgObj.cfg.baiduCfg) {
                             this.enableTranslate = msgObj.cfg.baiduCfg.enableBaiduTrans
+                        }
+                        if (msgObj.cfg.copyImgCfg) {
+                            this.copyImgCfg = {
+                                mode: msgObj.cfg.copyImgCfg.mode === 'original' ? 'original' : 'maxEdge',
+                                maxEdge: parseInt(msgObj.cfg.copyImgCfg.maxEdge) || 1600
+                            }
                         }
                         break
                     }

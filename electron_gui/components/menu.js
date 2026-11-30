@@ -16,11 +16,14 @@ function CreateMenuTemp(app, parentWin) {
                     label: '设置',
                     click() {
                         var settingWin = new BrowserWindow({
-                            width: 650,
-                            height: 500,
+                            width: 760,
+                            height: 560,
+                            minWidth: 680,
+                            minHeight: 480,
                             title: '设置',
                             parent: parentWin,
                             autoHideMenuBar: true,
+                            backgroundColor: '#f7f9fa',
                             webPreferences: {
                                 preload: path.join(__dirname, 'preload.js'),
                                 // 允许html中运行nodejs

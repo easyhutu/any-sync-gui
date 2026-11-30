@@ -40,12 +40,24 @@ class SyncWsManager {
             this.clients[groupId][devInfo.deviceId] = ws;
             ws.on('message', (msg) => {
                 console.log("receive client msg :", msg);
-                this.receiveMsg(groupId, devInfo, msg);
+                try {
+                    this.receiveMsg(groupId, devInfo, msg);
+                } catch (e) {
+                    // 单条消息处理失败不能影响整个服务进程
+                    console.log(`handle msg from[${devInfo.deviceId}] err:`, e)
+                }
             });
-            ws.on("close", (msg) => {
+            // 不监听 error 事件时，ws 的 'error' 会以未捕获异常抛出并终止进程
+            ws.on('error', (err) => {
+                console.log(`ws[${devInfo.deviceId}] error:`, err && err.message ? err.message : err)
+            });
+            ws.on("close", () => {
                 console.log(`ws[${devInfo.deviceId}] is closed`);
-                delete this.clients[groupId][devInfo.deviceId]
-                this.sendGroupMsg(groupId, {msgEvent: MsgType.ping})
+                // 同一设备可能有多个页面连接，只有当前登记的这个连接关闭时才移除
+                if (this.clients[groupId] && this.clients[groupId][devInfo.deviceId] === ws) {
+                    delete this.clients[groupId][devInfo.deviceId]
+                    this.sendGroupMsg(groupId, {msgEvent: MsgType.ping})
+                }
             });
         });
     }
@@ -58,15 +70,22 @@ class SyncWsManager {
      */
     sendMsg(groupId, devId, msg) {
         console.log(`send[${devId}] msg:${JSON.stringify(msg)}`)
-        if (this.clients[groupId][devId]) {
-            this.clients[groupId][devId].send(JSON.stringify(msg))
-            console.log('send success')
+        let group = this.clients[groupId]
+        if (!group || !group[devId]) {
+            console.log(`send[${devId}] skipped: device not connected`)
+            return
         }
+        group[devId].send(JSON.stringify(msg))
+        console.log('send success')
     }
 
     sendGroupMsg(groupId, msg) {
         console.log(`send group[${groupId}] msg:${JSON.stringify(msg)}`)
-        Object.values(this.clients[groupId]).forEach(ws => {
+        let group = this.clients[groupId]
+        if (!group) {
+            return
+        }
+        Object.values(group).forEach(ws => {
             ws.send(JSON.stringify(msg))
         })
     }
@@ -74,11 +93,15 @@ class SyncWsManager {
 
     sendMasterDevMsg(type, msg) {
         let dev = Devs.getMasterDev()
+        if (!dev) {
+            console.log('send master msg skipped: master device not found')
+            return
+        }
         if (type === 'capture') {
             let filename = 'any-sync-screen-capture.png'
             fs.writeFile(
                 path.join(resourcesPath, filename),
-                new Buffer.from(msg.replace('data:image/png;base64,', ''), 'base64'),
+                Buffer.from(msg.replace('data:image/png;base64,', ''), 'base64'),
                 (err) => {
                     if (!err) {
                         let fileHash = `dl/${filename}`
@@ -99,7 +122,16 @@ class SyncWsManager {
      */
     receiveMsg(groupId, devInfo, msg) {
         console.log(`receive[${devInfo.deviceId}] msg:${msg}`)
-        let msgObj = JSON.parse(msg)
+        let msgObj
+        try {
+            msgObj = JSON.parse(msg)
+        } catch (e) {
+            console.log(`receive[${devInfo.deviceId}] invalid msg, ignored: ${msg}`)
+            return
+        }
+        if (!msgObj || typeof msgObj !== 'object') {
+            return
+        }
         let msgEvent = msgObj.msgEvent
         let content = msgObj.content
 
@@ -124,9 +156,16 @@ class SyncWsManager {
             }
             case MsgType.sync: {
                 //content:{toDevId, syncType, content, fileHash}
+                if (!content || !content.toDevId) {
+                    console.log(`receive[${devInfo.deviceId}] sync msg missing toDevId, ignored`)
+                    return
+                }
                 Devs.syncEvent(devInfo.deviceId, content)
                 this.sendMsg(groupId, content.toDevId, {msgEvent: MsgType.ping})
                 break
+            }
+            default: {
+                console.log(`receive[${devInfo.deviceId}] unknown msgEvent: ${msgEvent}`)
             }
         }
     }

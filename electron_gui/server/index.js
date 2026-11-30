@@ -5,6 +5,7 @@ const urlencode = require('urlencode')
 const {router} = require('./router')
 const {syncWSMng} = require('./servive')
 const {basename} = require('path')
+const {originalNameFromStored} = require('./utils')
 const {resourcesPath, distPath, MasterId, ipcRemoteFunc} = require('./config')
 
 const appSrv = express()
@@ -28,7 +29,7 @@ appSrv.use(router)
 
 appSrv.use('/dl', express.static(resourcesPath, {
     setHeaders: (res, p) => {
-        let realName = basename(p).substring(33)
+        let realName = originalNameFromStored(basename(p))
         res.set('Content-disposition', `attachment;filename=${urlencode(realName)}`)
     }
 }))

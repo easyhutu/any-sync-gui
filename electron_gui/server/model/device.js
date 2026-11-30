@@ -29,6 +29,8 @@ class Device {
     clearAllSync() {
         this.syncText = []
         this.syncFile = []
+        // 文件已被清理，上传记录一并失效，避免引用已删除的文件
+        this.uploadFiles = {}
     }
 
     syncDevice(dev, syncContent) {

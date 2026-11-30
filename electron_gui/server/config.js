@@ -68,6 +68,27 @@ class IpcWithRemote {
 
 const ipcRemoteFunc = new IpcWithRemote()
 
+/**
+ * 清空 resources 目录并重置已用大小统计
+ */
+function clearResources() {
+    global.ResourceSize = 0
+    try {
+        if (!fs.existsSync(resourcesPath)) {
+            return
+        }
+        fs.readdirSync(resourcesPath).forEach((fileName) => {
+            fs.unlink(path.join(resourcesPath, fileName), (err) => {
+                if (err) {
+                    console.log('del file err', err)
+                }
+            })
+        })
+    } catch (err) {
+        console.error('clear resources err:', err)
+    }
+}
+
 module.exports = {
-    resourcesPath, distPath, MasterId, ipcRemoteFunc
+    resourcesPath, distPath, MasterId, ipcRemoteFunc, clearResources
 }

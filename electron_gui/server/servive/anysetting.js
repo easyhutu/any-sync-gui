@@ -1,4 +1,5 @@
 const {kvStore, baiduTrans} = require('../utils')
+const {clearResources} = require('../config')
 const {Devs, formatFileSize} = require("../model");
 
 function getSetting(req, res) {
@@ -26,7 +27,23 @@ function setSetting(req, res) {
         let electronCfg = req.body.electronCfg
         kvStore.setAndUpdate('electronCfg', electronCfg)
     }
+    if (mode === 'copyImgCfg') {
+        let copyImgCfg = req.body.copyImgCfg || {}
+        let maxEdge = parseInt(copyImgCfg.maxEdge)
+        if (!maxEdge || maxEdge < 320 || maxEdge > 8192) {
+            maxEdge = 1600
+        }
+        let newCfg = {
+            mode: copyImgCfg.mode === 'original' ? 'original' : 'maxEdge',
+            maxEdge: maxEdge
+        }
+        kvStore.setAndUpdate('copyImgCfg', newCfg)
+        // 通知已连接页面实时生效，无需重启或刷新
+        global.SYNCWS.sendGroupMsg(req.body.groupId, {msgEvent: 'anySetting', cfg: {copyImgCfg: newCfg}})
+    }
     if (mode === 'clearSync') {
+        // 同时清理磁盘文件与已用大小统计，避免只清内存、磁盘和统计一直增长
+        clearResources()
         Devs.clearSync(
             () => {
                 global.SYNCWS.sendGroupMsg(req.body.groupId, {msgEvent: 'ping'})

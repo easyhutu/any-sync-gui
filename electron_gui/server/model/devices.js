@@ -10,13 +10,32 @@ class Devices {
     }
 
     syncEvent(devId, syncContent) {
+        if (!syncContent || !syncContent.toDevId) {
+            console.log('syncEvent skipped: invalid sync content', syncContent)
+            return false
+        }
         let fromDev = this.getDev(devId)
+        if (!fromDev) {
+            console.log(`syncEvent skipped: source device ${devId} not found`)
+            return false
+        }
         switch (syncContent.syncType) {
             case syncTypeEum.file: {
                 let upFile = fromDev.uploadFiles[syncContent.fileHash]
+                if (!upFile) {
+                    console.log(`syncEvent skipped: file ${syncContent.fileHash} not uploaded by ${devId}`)
+                    return false
+                }
                 syncContent['show'] = upFile.show
                 syncContent['fileSize'] = upFile.fileSize
                 break
+            }
+            case syncTypeEum.text: {
+                break
+            }
+            default: {
+                console.log(`syncEvent skipped: unsupported sync type ${syncContent.syncType}`)
+                return false
             }
         }
         let newDevs = []
@@ -28,6 +47,7 @@ class Devices {
             newDevs.push(val)
         })
         this.devs = newDevs
+        return true
     }
 
     clearSync(call) {
