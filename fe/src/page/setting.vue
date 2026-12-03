@@ -268,12 +268,6 @@
                                     </div>
                                 </div>
 
-                                <div class="row-item">
-                                    <div class="row-label"><span>项目地址</span></div>
-                                    <div class="row-control">
-                                        <span class="mono">github.com/easyhutu/any-sync-gui</span>
-                                    </div>
-                                </div>
                             </div>
 
                             <div class="about-foot">
@@ -331,6 +325,7 @@ export default {
                 clearSync: 'clearSync',
                 captureCfg: 'captureCfg',
                 baiduCfg: 'baiduCfg',
+                electronCfg: 'electronCfg',
                 sysCfg: 'sysCfg',
                 copyImgCfg: 'copyImgCfg'
             },

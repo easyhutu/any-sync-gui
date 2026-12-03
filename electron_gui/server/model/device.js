@@ -19,6 +19,10 @@ class Device {
         this.syncText = []
         this.uploadFiles = {}
         this.lastTime = null
+        // 最近一次真正建立同步通道（WS 心跳或 HTTP 轮询）的时间
+        this.lastActiveTime = null
+        // 前端构建号，便于排查手机端是否加载了最新页面
+        this.build = ''
     }
 
     addFile(filename, fileHash, fileSize) {

@@ -81,6 +81,16 @@ class Devices {
         return focusDev
     }
 
+    /**
+     * 最近活跃（WS 心跳或 HTTP 轮询）的设备 ID
+     */
+    recentIds(withinMs) {
+        const now = Date.now()
+        return this.devs
+            .filter((val) => val.lastActiveTime && now - val.lastActiveTime <= withinMs)
+            .map((val) => val.devId)
+    }
+
     uploadEvent(devId, filename, fileHash, fileSize) {
         let newDevs = []
         this.devs.forEach((val) => {
@@ -103,7 +113,10 @@ class Devices {
         this.devs = newDevs
     }
 
-    checkDev(devId, show, cate, onlineDevIds, isMaster, groupId) {
+    checkDev(devId, show, cate, onlineDevIds, isMaster, groupId, markSelfOnline) {
+        if (markSelfOnline === undefined) {
+            markSelfOnline = true
+        }
         let isExist = false
         let newDevs = []
         let newDev = null
@@ -112,7 +125,10 @@ class Devices {
                 isExist = true
                 val.lastTime = Date.now()
                 val.groupId = groupId
-                val.online = true
+                if (markSelfOnline) {
+                    val.online = true
+                    val.lastActiveTime = Date.now()
+                }
                 newDev = val
             }
             if (Date.now() - val.lastTime - this.pingSecond * 1000 < 0) {
@@ -126,6 +142,10 @@ class Devices {
         })
         if (!isExist) {
             newDev = newDevice(devId, show, cate, isMaster)
+            newDev.online = markSelfOnline
+            if (markSelfOnline) {
+                newDev.lastActiveTime = Date.now()
+            }
             newDevs.push(newDev)
         }
         this.devs = newDevs

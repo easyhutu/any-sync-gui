@@ -1,4 +1,4 @@
-const {BrowserWindow, shell} = require('electron')
+const {BrowserWindow} = require('electron')
 const path = require('path')
 
 function CreateMenuTemp(app, parentWin) {
@@ -48,12 +48,6 @@ function CreateMenuTemp(app, parentWin) {
                     }
                 },
 
-                {
-                    label: '项目地址',
-                    click() {
-                        shell.openExternal('https://github.com/easyhutu/any-sync-gui')
-                    }
-                },
                 {label: "关于", selector: "orderFrontStandardAboutPanel:"},
                 {type: "separator"},
                 {
@@ -92,11 +86,14 @@ function CreateTrayMenuTemp(app, parentWin) {
             label: '设置',
             click() {
                 var settingWin = new BrowserWindow({
-                    width: 650,
-                    height: 500,
+                    width: 760,
+                    height: 560,
+                    minWidth: 680,
+                    minHeight: 480,
                     title: '设置',
                     parent: parentWin,
                     autoHideMenuBar: true,
+                    backgroundColor: '#f7f9fa',
                     webPreferences: {
                         preload: path.join(__dirname, 'preload.js'),
                         // 允许html中运行nodejs

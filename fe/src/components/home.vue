@@ -20,11 +20,20 @@
                     </button>
                 </div>
 
-                <div class="conn-pill" :class="{ online: !!ws }">
+                <div class="conn-pill"
+                     :class="{ online: connectionOnline }"
+                     :title="pollingActive ? 'WebSocket 不可用，已自动降级为 HTTP 轮询' : ''">
                     <span class="conn-dot"></span>
-                    {{ ws ? '已连接' : '连接中断' }}
+                    {{ connectionText }}
                 </div>
             </header>
+
+            <div v-if="!connectionOnline" class="debug-line">
+                <b-icon icon="info-circle"></b-icon>
+                连接诊断：WS {{ wsStateText }} ·
+                {{ pollingActive ? (pollingOk ? '轮询正常' : '轮询异常') : '未启用轮询' }}
+                · 构建 {{ buildHash }}
+            </div>
 
             <div class="home-grid">
                 <!-- 左栏：扫码与设备 -->
@@ -64,7 +73,10 @@
                                     <b-icon :icon="genDevIcon(de.cate)"></b-icon>
                                 </span>
                                 <span class="device-meta">
-                                    <span class="device-name">{{ shortDeviceName(de.show) }}</span>
+                                    <span class="device-name-row">
+                                        <span class="device-name">{{ shortDeviceName(de.show) }}</span>
+                                        <span v-if="de.isMaster" class="master-tag">主设备</span>
+                                    </span>
                                     <span class="device-sub" :title="de.show">{{ deviceSubtitle(de.show, de.cate) }}</span>
                                 </span>
                                 <span class="device-state">
@@ -102,99 +114,6 @@
                         </div>
                         <span v-if="dev.isMaster" class="master-chip">主设备</span>
                         <span v-else class="online-chip">在线</span>
-                    </section>
-
-                    <!-- 同步文本 -->
-                    <section class="panel">
-                        <div class="panel-head">
-                            <div class="panel-title">
-                                <b-icon icon="chat-dots"></b-icon>
-                                同步文本
-                            </div>
-                            <span v-if="choiceDev" class="target-chip">
-                                <b-icon icon="arrow-right"></b-icon>
-                                <span class="target-name">{{ shortDeviceName(choiceDevShow) }}</span>
-                                <button type="button" class="chip-clear" title="取消选择" @click="clearChoiceDev">
-                                    <b-icon icon="x-lg"></b-icon>
-                                </button>
-                            </span>
-                            <span v-else class="target-chip muted">未选择设备</span>
-                        </div>
-
-                        <div class="composer" :class="{ disabled: !choiceDev }">
-                            <b-form-textarea v-model="syncText"
-                                             class="flat-textarea"
-                                             :disabled="!choiceDev"
-                                             :placeholder="choiceDev ? '输入要同步的文本，停止输入后自动发送…' : '请先选择一个设备'"
-                                             rows="3"
-                                             max-rows="6"></b-form-textarea>
-                        </div>
-                        <p class="panel-hint">
-                            <b-icon icon="lightning-charge"></b-icon>
-                            停止输入 0.5 秒后自动同步；再次点击已选设备可取消选择
-                        </p>
-                    </section>
-
-                    <!-- 收到的文本 -->
-                    <section v-if="dev.syncText && dev.syncText.length" class="panel">
-                        <div class="panel-head">
-                            <div class="panel-title">
-                                <b-icon icon="inbox"></b-icon>
-                                收到的文本
-                            </div>
-                            <span class="count-pill">{{ dev.syncText.length }}</span>
-                        </div>
-
-                        <div class="message-list">
-                            <article v-for="(syncCard, idx) in dev.syncText" :key="idx" class="message-card">
-                                <header class="message-head">
-                                    <span class="msg-avatar">
-                                        <b-icon icon="messenger"></b-icon>
-                                    </span>
-                                    <span class="msg-from" :title="syncCard.fromShow">
-                                        {{ shortDeviceName(syncCard.fromShow) }}
-                                    </span>
-                                    <span class="msg-time">{{ formatTime(syncCard.syncTime) }}</span>
-                                    <span class="msg-actions">
-                                        <button type="button" class="msg-action" title="历史记录"
-                                                @click="showHistoryTextModalEvent(syncCard)">
-                                            <b-icon icon="clock-history"></b-icon>
-                                        </button>
-                                        <button type="button" class="msg-action" title="复制"
-                                                :id="'C' + idx"
-                                                :data-clipboard-text="syncCard.syncDetails[syncCard.syncDetails.length - 1].content"
-                                                @click="copyText('C' + idx)">
-                                            <b-icon icon="clipboard"></b-icon>
-                                        </button>
-                                    </span>
-                                </header>
-
-                                <div class="message-body">
-                                    <div v-if="!enableTranslate" class="user-select-all">
-                                        {{ syncCard.syncDetails[syncCard.syncDetails.length - 1].content }}
-                                    </div>
-                                    <a v-else
-                                       class="message-translate user-select-all"
-                                       :id="'popover' + idx"
-                                       href="javascript:void(0)"
-                                       @click="clickTranslate">
-                                        {{ syncCard.syncDetails[syncCard.syncDetails.length - 1].content }}
-                                    </a>
-                                    <b-popover v-if="enableTranslate" :target="'popover' + idx" placement="top"
-                                               triggers="focus">
-                                        <template #title>
-                                            <b-icon icon="translate"></b-icon>
-                                            <span class="popover-title">
-                                                {{ transInfo.from }}
-                                                <b-icon icon="arrow-right"></b-icon>
-                                                {{ transInfo.to }}
-                                            </span>
-                                        </template>
-                                        {{ transInfo.trans_result ? transInfo.trans_result[0].dst : '翻译中…' }}
-                                    </b-popover>
-                                </div>
-                            </article>
-                        </div>
                     </section>
 
                     <!-- 同步文件 -->
@@ -266,8 +185,13 @@
                                 <span class="msg-avatar">
                                     <b-icon icon="messenger"></b-icon>
                                 </span>
-                                <span class="msg-from" :title="syncCard.fromShow">
-                                    {{ shortDeviceName(syncCard.fromShow) }}
+                                <span class="msg-meta">
+                                    <span class="msg-from" :title="syncCard.fromShow">
+                                        {{ shortDeviceName(syncCard.fromShow) }}
+                                    </span>
+                                    <span class="msg-device-tag" :title="syncCard.fromShow">
+                                        {{ deviceSubtitle(syncCard.fromShow) }}
+                                    </span>
                                 </span>
                                 <span class="msg-time">{{ formatTime(syncCard.syncTime) }}</span>
                             </header>
@@ -305,6 +229,104 @@
                             </div>
                         </article>
                     </section>
+                    <!-- 同步文本 -->
+                    <section class="panel">
+                        <div class="panel-head">
+                            <div class="panel-title">
+                                <b-icon icon="chat-dots"></b-icon>
+                                同步文本
+                            </div>
+                            <span v-if="choiceDev" class="target-chip">
+                                <b-icon icon="arrow-right"></b-icon>
+                                <span class="target-name">{{ shortDeviceName(choiceDevShow) }}</span>
+                                <button type="button" class="chip-clear" title="取消选择" @click="clearChoiceDev">
+                                    <b-icon icon="x-lg"></b-icon>
+                                </button>
+                            </span>
+                            <span v-else class="target-chip muted">未选择设备</span>
+                        </div>
+
+                        <div class="composer" :class="{ disabled: !choiceDev }">
+                            <b-form-textarea v-model="syncText"
+                                             class="flat-textarea"
+                                             :disabled="!choiceDev"
+                                             :placeholder="choiceDev ? '输入要同步的文本，停止输入后自动发送…' : '请先选择一个设备'"
+                                             rows="3"
+                                             max-rows="6"></b-form-textarea>
+                        </div>
+                        <p class="panel-hint">
+                            <b-icon icon="lightning-charge"></b-icon>
+                            停止输入 0.5 秒后自动同步；再次点击已选设备可取消选择
+                        </p>
+                    </section>
+
+                    <!-- 收到的文本 -->
+                    <section v-if="dev.syncText && dev.syncText.length" class="panel">
+                        <div class="panel-head">
+                            <div class="panel-title">
+                                <b-icon icon="inbox"></b-icon>
+                                收到的文本
+                            </div>
+                            <span class="count-pill">{{ dev.syncText.length }}</span>
+                        </div>
+
+                        <div class="message-list">
+                            <article v-for="(syncCard, idx) in dev.syncText" :key="idx" class="message-card">
+                                <header class="message-head">
+                                    <span class="msg-avatar">
+                                        <b-icon icon="messenger"></b-icon>
+                                    </span>
+                                    <span class="msg-meta">
+                                        <span class="msg-from" :title="syncCard.fromShow">
+                                            {{ shortDeviceName(syncCard.fromShow) }}
+                                        </span>
+                                        <span class="msg-device-tag" :title="syncCard.fromShow">
+                                            {{ deviceSubtitle(syncCard.fromShow) }}
+                                        </span>
+                                    </span>
+                                    <span class="msg-time">{{ formatTime(syncCard.syncTime) }}</span>
+                                    <span class="msg-actions">
+                                        <button type="button" class="msg-action" title="历史记录"
+                                                @click="showHistoryTextModalEvent(syncCard)">
+                                            <b-icon icon="clock-history"></b-icon>
+                                        </button>
+                                        <button type="button" class="msg-action" title="复制"
+                                                :id="'C' + idx"
+                                                :data-clipboard-text="syncCard.syncDetails[syncCard.syncDetails.length - 1].content"
+                                                @click="copyText('C' + idx)">
+                                            <b-icon icon="clipboard"></b-icon>
+                                        </button>
+                                    </span>
+                                </header>
+
+                                <div class="message-body">
+                                    <div v-if="!enableTranslate" class="user-select-all">
+                                        {{ syncCard.syncDetails[syncCard.syncDetails.length - 1].content }}
+                                    </div>
+                                    <a v-else
+                                       class="message-translate user-select-all"
+                                       :id="'popover' + idx"
+                                       href="javascript:void(0)"
+                                       @click="clickTranslate">
+                                        {{ syncCard.syncDetails[syncCard.syncDetails.length - 1].content }}
+                                    </a>
+                                    <b-popover v-if="enableTranslate" :target="'popover' + idx" placement="top"
+                                               triggers="focus">
+                                        <template #title>
+                                            <b-icon icon="translate"></b-icon>
+                                            <span class="popover-title">
+                                                {{ transInfo.from }}
+                                                <b-icon icon="arrow-right"></b-icon>
+                                                {{ transInfo.to }}
+                                            </span>
+                                        </template>
+                                        {{ transInfo.trans_result ? transInfo.trans_result[0].dst : '翻译中…' }}
+                                    </b-popover>
+                                </div>
+                            </article>
+                        </div>
+                    </section>
+
                 </main>
             </div>
         </div>
@@ -501,7 +523,15 @@ export default {
                 accept: 'image/*'
             },
             ws: null,
+            wsReadyState: 3,
             wsGroupId: 1,
+            wsFailCount: 0,
+            pollingActive: false,
+            pollingOk: false,
+            pollingTimer: null,
+            pollingInFlight: false,
+            lastEventSeq: 0,
+            buildHash: 'unknown',
             wsMsgType: {
                 ping: 'ping',
                 pingGroup: 'pingGroup',
@@ -545,27 +575,71 @@ export default {
                 return role
             }
             return `${this.deviceSubtitle(this.dev.show, this.dev.cate)} · ${role}`
+        },
+        wsOpen() {
+            // readyState 不是响应式的，必须用 data 里的镜像字段驱动 UI
+            return this.wsReadyState === WebSocket.OPEN
+        },
+        connectionOnline() {
+            return this.wsOpen || (this.pollingActive && this.pollingOk)
+        },
+        connectionText() {
+            if (this.wsOpen) {
+                return '已连接'
+            }
+            if (this.pollingActive) {
+                return this.pollingOk ? '轮询同步' : '轮询中断'
+            }
+            return '连接中断'
+        },
+        wsStateText() {
+            switch (this.wsReadyState) {
+                case WebSocket.CONNECTING:
+                    return 'CONNECTING'
+                case WebSocket.OPEN:
+                    return 'OPEN'
+                case WebSocket.CLOSING:
+                    return 'CLOSING'
+                case WebSocket.CLOSED:
+                    return 'CLOSED'
+                default:
+                    return 'UNKNOWN'
+            }
         }
     },
     mounted() {
+        this.buildHash = this.getBuildHash()
         this.getLocalInfo()
 
 
         this.pingDevice()
-        if (this.isIos && !this.ws) {
+        if (this.isIos && !this.ws && !this.pollingActive) {
             setTimeout(() => {
-                this.initWsEvent()
+                if (!this.pollingActive) {
+                    this.initWsEvent()
+                }
             }, 300)
         }
 
         // 发起一次心跳，30S发起一次重试连接
         setInterval(() => {
-            if (this.ws) {
+            if (this.wsOpen) {
                 this.ws.send(JSON.stringify({msgEvent: this.wsMsgType.ping}))
             }
         }, 1000 * 60)
         setInterval(() => {
+            // 轮询模式已经由 pollNow 维持连接，不再反复重试 WS
+            if (this.pollingActive) {
+                return
+            }
             if (!this.ws) {
+                this.pingDevice()
+                return
+            }
+            // 残留的 CLOSED/CLOSING 连接不会触发 onclose 时，主动清理并重连
+            if (this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
+                this.ws = null
+                this.wsReadyState = WebSocket.CLOSED
                 this.pingDevice()
             }
         }, 1000 * 3)
@@ -575,6 +649,7 @@ export default {
             clearTimeout(this.syncTextTimer)
             this.syncTextTimer = null
         }
+        this.stopPolling()
     },
     watch: {
         syncText() {
@@ -588,19 +663,14 @@ export default {
             }
             this.syncTextTimer = setTimeout(() => {
                 this.syncTextTimer = null
-                if (!this.syncText || !this.choiceDev || !this.ws) {
+                if (!this.syncText || !this.choiceDev) {
                     return
                 }
-                this.ws.send(JSON.stringify(
-                    {
-                        msgEvent: this.wsMsgType.sync,
-                        content: {
-                            syncType: 'text',
-                            content: this.syncText,
-                            toDevId: this.choiceDev
-                        }
-                    }
-                ))
+                this.sendSyncContent({
+                    syncType: 'text',
+                    content: this.syncText,
+                    toDevId: this.choiceDev
+                })
             }, 500)
         },
     },
@@ -902,20 +972,15 @@ export default {
             window.open(this.openUrlParams, '_blank', 'noopener,noreferrer')
         },
         shareEventCapture() {
-            if (!this.ws || !this.choiceDev) {
+            if (!this.choiceDev) {
                 return
             }
             this.showCaptureModal = false
-            this.ws.send(JSON.stringify(
-                {
-                    msgEvent: this.wsMsgType.sync,
-                    content: {
-                        syncType: 'file',
-                        fileHash: this.capturePath,
-                        toDevId: this.choiceDev
-                    }
-                }
-            ))
+            this.sendSyncContent({
+                syncType: 'file',
+                fileHash: this.capturePath,
+                toDevId: this.choiceDev
+            })
         },
         clickTranslate() {
             let info = window.getSelection().toString()
@@ -963,20 +1028,15 @@ export default {
         onFileUploadSuccess(rootFile, file, response) {
             console.log('upload success', response)
             let toDevId = (file && file.targetDevId) || this.choiceDev
-            if (!toDevId || !this.ws) {
-                console.log('skip file sync: no target device or ws disconnected', toDevId)
+            if (!toDevId) {
+                console.log('skip file sync: no target device', toDevId)
                 return
             }
-            this.ws.send(JSON.stringify(
-                {
-                    msgEvent: this.wsMsgType.sync,
-                    content: {
-                        syncType: 'file',
-                        fileHash: response,
-                        toDevId: toDevId
-                    }
-                }
-            ))
+            this.sendSyncContent({
+                syncType: 'file',
+                fileHash: response,
+                toDevId: toDevId
+            })
         },
         formatTime(timestamp) {
             if (!timestamp) {
@@ -1051,11 +1111,29 @@ export default {
                 this.shareUrl = resp.data.shareUrl
             })
         },
+        getBuildHash() {
+            let scripts = Array.from(document.querySelectorAll('script[src]'))
+            let hit = scripts.map((s) => s.src).find((src) => /\/js\/app\.[a-f0-9]+\.js/.test(src))
+            let matched = hit && hit.match(/app\.([a-f0-9]+)\.js/)
+            return matched ? matched[1] : 'unknown'
+        },
         pingDevice: function () {
             console.log('masterId', this.$route.query.masterId)
-            this.$http.get(this.genUrl('/ping'), {params: {masterId: this.$route.query.masterId}}).then(resp => {
+            this.$http.get(this.genUrl('/ping'), {
+                params: {
+                    masterId: this.$route.query.masterId,
+                    groupId: this.wsGroupId,
+                    build: this.buildHash
+                }
+            }).then(resp => {
                 console.log(resp.data)
-                this.initWsEvent()
+                if (resp.data && resp.data.dev) {
+                    this.dev = resp.data.dev
+                    this.devs = resp.data.devs
+                }
+                if (!this.pollingActive) {
+                    this.initWsEvent()
+                }
             })
             this.$http.get(this.genUrl('/setting')).then(resp => {
                 this.enableTranslate = resp.data.baiduCfg ? resp.data.baiduCfg.enableBaiduTrans : false
@@ -1069,18 +1147,101 @@ export default {
             })
         },
         initWsEvent: function () {
-            this.ws = new WebSocket(`ws://${window.location.host}/ws/sync/${this.wsGroupId}`)
-            this.ws.onopen = () => {
-                console.log('ws连接状态：' + this.ws.readyState);
-                //连接成功 ping group
-                this.ws.send(JSON.stringify({msgEvent: this.wsMsgType.pingGroup}))
+            // 已有连接时不要重复创建，避免同一设备同时存在多条 WS
+            if (this.ws && (this.ws.readyState === WebSocket.CONNECTING || this.ws.readyState === WebSocket.OPEN)) {
+                return
             }
-            this.ws.onmessage = (msg) => {
-                console.log('接收到来自服务器的消息：', Date.now(), msg.data);
-                let msgObj = JSON.parse(msg.data)
+            // CLOSED/CLOSING 的残留连接直接丢弃重建
+            if (this.ws) {
+                this.ws = null
+                this.wsReadyState = WebSocket.CLOSED
+            }
+            const socket = new WebSocket(`ws://${window.location.host}/ws/sync/${this.wsGroupId}`)
+            this.ws = socket
+            this.wsReadyState = WebSocket.CONNECTING
+
+            let failed = false
+            let openedAt = 0
+            let connectTimer = null
+            const fail = () => {
+                if (failed) {
+                    return
+                }
+                failed = true
+                if (connectTimer) {
+                    clearTimeout(connectTimer)
+                    connectTimer = null
+                }
+                try {
+                    // 不能只清引用不关闭：部分移动端浏览器会在 OPEN 状态触发 error，
+                    // 留下一条服务端仍认为在线的孤儿连接，表现为“别的设备看我在线、本机显示中断”
+                    if (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN) {
+                        socket.close()
+                    }
+                } catch (e) {
+                    // ignore
+                }
+                if (this.ws === socket) {
+                    this.ws = null
+                    this.wsReadyState = WebSocket.CLOSED
+                }
+                if (this.pollingActive) {
+                    return
+                }
+                // 没连上、或连上后 5 秒内就断：立即降级轮询；
+                // 稳定运行超过 5 秒后的偶发断开，先重连一次，连续失败再降级
+                let stable = !!(openedAt && Date.now() - openedAt >= 5000)
+                if (stable) {
+                    this.wsFailCount = 0
+                }
+                this.wsFailCount += 1
+                if (!stable || this.wsFailCount >= 2) {
+                    this.startPolling()
+                }
+            }
+
+            // 连接卡在 CONNECTING（移动网络/代理下常见）时主动放弃并计入失败
+            connectTimer = setTimeout(() => {
+                if (this.ws === socket && socket.readyState === WebSocket.CONNECTING) {
+                    console.log('ws connect timeout')
+                    fail()
+                }
+            }, 8000)
+
+            socket.onopen = () => {
+                if (connectTimer) {
+                    clearTimeout(connectTimer)
+                    connectTimer = null
+                }
+                if (this.ws !== socket) {
+                    socket.close()
+                    return
+                }
+                openedAt = Date.now()
+                this.wsReadyState = WebSocket.OPEN
+                console.log('ws连接状态：' + socket.readyState)
+                // 如果之前已降级轮询，实时通道恢复后切回 WS
+                if (this.pollingActive) {
+                    this.stopPolling()
+                }
+                //连接成功 ping group
+                socket.send(JSON.stringify({msgEvent: this.wsMsgType.pingGroup}))
+            }
+            socket.onmessage = (msg) => {
+                if (this.ws !== socket) {
+                    return
+                }
+                console.log('接收到来自服务器的消息：', Date.now(), msg.data)
+                let msgObj
+                try {
+                    msgObj = JSON.parse(msg.data)
+                } catch (e) {
+                    console.log('ws msg parse err', e)
+                    return
+                }
                 switch (msgObj.msgEvent) {
                     case this.wsMsgType.ping: {
-                        this.ws.send(JSON.stringify({msgEvent: this.wsMsgType.ping}))
+                        socket.send(JSON.stringify({msgEvent: this.wsMsgType.ping}))
                         break
                     }
                     case this.wsMsgType.sync: {
@@ -1118,13 +1279,127 @@ export default {
 
                 }
             }
-            this.ws.onerror = (errmsg) => {
+            socket.onerror = (errmsg) => {
                 console.log("ws err", errmsg)
-                this.ws = null
+                // OPEN 状态下的 error 交给 onclose 处理，避免误杀仍然可用的连接；
+                // CONNECTING 状态则立即判定失败
+                if (socket.readyState === WebSocket.CONNECTING) {
+                    fail()
+                }
             }
-            this.ws.onclose = () => {
+            socket.onclose = () => {
                 console.log("ws close")
-                this.ws = null
+                fail()
+            }
+        },
+        sendSyncContent(content) {
+            if (this.wsOpen) {
+                this.ws.send(JSON.stringify({msgEvent: this.wsMsgType.sync, content: content}))
+                return true
+            }
+            if (this.pollingActive) {
+                this.$http.post(this.genUrl('/sync'), {
+                    groupId: this.wsGroupId,
+                    content: content
+                }).then(() => {
+                    // 立即刷新一次，让本端尽快看到目标设备的最新状态
+                    this.pollNow()
+                }).catch((err) => {
+                    console.log('poll sync err', err)
+                })
+                return true
+            }
+            console.log('skip sync: no transport', content)
+            return false
+        },
+        startPolling() {
+            if (this.pollingActive) {
+                return
+            }
+            console.log('WS unavailable, fallback to HTTP polling')
+            this.pollingActive = true
+            this.pollingOk = false
+            this.pollNow()
+            this.pollingTimer = setInterval(() => {
+                this.pollNow()
+            }, 2500)
+        },
+        stopPolling() {
+            if (this.pollingTimer) {
+                clearInterval(this.pollingTimer)
+                this.pollingTimer = null
+            }
+            this.pollingActive = false
+            this.pollingOk = false
+            this.pollingInFlight = false
+        },
+        pollNow() {
+            if (this.pollingInFlight || !this.pollingActive) {
+                return
+            }
+            this.pollingInFlight = true
+            this.$http.get(this.genUrl('/poll'), {
+                params: {
+                    groupId: this.wsGroupId,
+                    since: this.lastEventSeq,
+                    masterId: this.$route.query.masterId || '',
+                    build: this.buildHash
+                }
+            }).then((resp) => {
+                this.pollingInFlight = false
+                this.pollingOk = true
+                let data = resp.data || {}
+                if (data.devs) {
+                    this.devs = data.devs.devs || []
+                    this.dev = data.devs.dev || this.dev
+                }
+                if (data.settings) {
+                    this.enableTranslate = !!data.settings.enableBaiduTrans
+                    let copyCfg = data.settings.copyImgCfg
+                    if (copyCfg && copyCfg.mode) {
+                        this.copyImgCfg = {
+                            mode: copyCfg.mode === 'original' ? 'original' : 'maxEdge',
+                            maxEdge: parseInt(copyCfg.maxEdge) || 1600
+                        }
+                    }
+                }
+                if (Array.isArray(data.events)) {
+                    data.events.forEach((event) => {
+                        if (event.seq > this.lastEventSeq) {
+                            this.lastEventSeq = event.seq
+                        }
+                        this.handlePollEvent(event)
+                    })
+                }
+            }).catch((err) => {
+                this.pollingInFlight = false
+                this.pollingOk = false
+                console.log('poll err', err)
+            })
+        },
+        handlePollEvent(event) {
+            if (!event) {
+                return
+            }
+            switch (event.type) {
+                case 'capture': {
+                    this.capturePath = event.fileHash
+                    this.captureTag = `/${this.capturePath}?t=${Date.now()}`
+                    this.showCaptureModal = true
+                    break
+                }
+                case 'openUrl': {
+                    this.openUrlParams = event.url
+                    if (event.autoOpen) {
+                        this.openUrlEvent()
+                    } else {
+                        this.openUrlModal = true
+                    }
+                    break
+                }
+                default: {
+                    console.log('unknown poll event', event)
+                }
             }
         }
     }
@@ -1298,6 +1573,19 @@ export default {
     box-shadow: 0 0 0 3px rgba(62, 207, 154, 0.18);
 }
 
+.debug-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: -6px 0 14px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: #fff8e8;
+    color: #8a6d3b;
+    font-size: 11.5px;
+}
+
 /* ---------- 布局 ---------- */
 .home-grid {
     display: grid;
@@ -1462,13 +1750,33 @@ export default {
     flex-direction: column;
 }
 
+.device-name-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+}
+
 .device-name {
+    flex: 1;
+    min-width: 0;
     font-size: 12.5px;
     font-weight: 500;
     color: var(--text);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.master-tag {
+    flex-shrink: 0;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 1.5;
 }
 
 .device-sub {
@@ -1722,12 +2030,29 @@ export default {
     font-size: 11px;
 }
 
-.msg-from {
+.msg-meta {
     flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.msg-from {
     min-width: 0;
     font-size: 12px;
     font-weight: 600;
     color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.msg-device-tag {
+    min-width: 0;
+    font-size: 10.5px;
+    color: var(--muted);
+    line-height: 1.4;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

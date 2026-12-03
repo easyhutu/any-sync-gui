@@ -1,5 +1,6 @@
 const {Devs} = require('./../model')
 const {getDeviceInfo} = require('./../utils')
+const pollEvents = require('./../model/pollEvents')
 const fs = require('fs')
 const path = require('path')
 const {resourcesPath} = require('./../config')
@@ -17,7 +18,52 @@ class SyncWsManager {
     constructor(server) {
         this.clients = {}
         this.server = server
+        // 协议级心跳：清理半开连接，避免服务端一直认为设备在线
+        this.heartbeatTimer = setInterval(() => this.checkHeartbeat(), 20000)
+        if (this.heartbeatTimer.unref) {
+            this.heartbeatTimer.unref()
+        }
+    }
 
+    checkHeartbeat() {
+        const now = Date.now()
+        Object.values(this.clients).forEach((group) => {
+            Object.values(group).forEach((ws) => {
+                // 应用层心跳：页面每 60 秒会发一次 ping；超过 90 秒没消息视为孤儿连接
+                if (now - (ws.lastMsgTime || 0) > 90 * 1000) {
+                    console.log('ws app heartbeat timeout, terminate')
+                    try {
+                        if (typeof ws.terminate === 'function') {
+                            ws.terminate()
+                        } else {
+                            ws.close()
+                        }
+                    } catch (e) {
+                        // ignore
+                    }
+                    return
+                }
+                if (ws.isAlive === false) {
+                    console.log('ws heartbeat timeout, terminate')
+                    try {
+                        if (typeof ws.terminate === 'function') {
+                            ws.terminate()
+                        } else {
+                            ws.close()
+                        }
+                    } catch (e) {
+                        // ignore
+                    }
+                    return
+                }
+                ws.isAlive = false
+                try {
+                    ws.ping()
+                } catch (e) {
+                    // ignore
+                }
+            })
+        })
     }
 
     /**
@@ -38,8 +84,15 @@ class SyncWsManager {
                 this.clients[groupId] = {}
             }
             this.clients[groupId][devInfo.deviceId] = ws;
+            ws.lastMsgTime = Date.now();
+            ws.isAlive = true;
+            ws.on('pong', () => {
+                ws.isAlive = true
+            });
             ws.on('message', (msg) => {
                 console.log("receive client msg :", msg);
+                ws.lastMsgTime = Date.now();
+                ws.isAlive = true;
                 try {
                     this.receiveMsg(groupId, devInfo, msg);
                 } catch (e) {
@@ -68,6 +121,10 @@ class SyncWsManager {
      * @param devId
      * @param msg
      */
+    hasClient(groupId, devId) {
+        return !!(this.clients[groupId] && this.clients[groupId][devId])
+    }
+
     sendMsg(groupId, devId, msg) {
         console.log(`send[${devId}] msg:${JSON.stringify(msg)}`)
         let group = this.clients[groupId]
@@ -106,6 +163,9 @@ class SyncWsManager {
                     if (!err) {
                         let fileHash = `dl/${filename}`
                         Devs.uploadEvent(dev.devId, filename, fileHash, msg.length)
+                        if (!this.hasClient(dev.groupId, dev.devId)) {
+                            pollEvents.push(dev.devId, {type: 'capture', fileHash: fileHash})
+                        }
                         this.sendMsg(dev.groupId, dev.devId, {msgEvent: MsgType.capture, fileHash: fileHash})
                     } else {
                         console.log('save capture err', err)
@@ -137,12 +197,15 @@ class SyncWsManager {
 
         switch (msgEvent) {
             case MsgType.ping: {
-                console.log('online devs:', Object.keys(this.clients[groupId]))
+                let wsIds = Object.keys(this.clients[groupId] || {})
+                // 轮询客户端不在 WS 连接表里，需要合并最近轮询过的设备
+                let onlineIds = Array.from(new Set([...wsIds, ...Devs.recentIds(10 * 1000)]))
+                console.log('online devs:', onlineIds)
                 let devs = Devs.checkDev(
                     devInfo.deviceId,
                     devInfo.show,
                     devInfo.cate,
-                    Object.keys(this.clients[groupId]),
+                    onlineIds,
                     null,
                     groupId
                 )

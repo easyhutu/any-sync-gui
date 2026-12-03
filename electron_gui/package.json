@@ -1,6 +1,6 @@
 {
   "name": "any_sync",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "productName": "Lan同步",
   "description": "局域网同步工具",
   "main": "main.js",
@@ -29,6 +29,7 @@
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",
     "electron-squirrel-startup": "^1.0.0",
+    "electron-store": "^8.2.0",
     "express": "^4.18.2",
     "express-ws": "^5.0.2",
     "multer": "^1.4.5-lts.1",

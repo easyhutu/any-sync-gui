@@ -34,7 +34,14 @@ appSrv.use('/dl', express.static(resourcesPath, {
     }
 }))
 
-appSrv.use(express.static(distPath))
+appSrv.use(express.static(distPath, {
+    setHeaders: (res, p) => {
+        // index.html 不缓存，避免手机端刷新后仍加载旧的 JS 引用
+        if (p.endsWith('index.html')) {
+            res.set('Cache-Control', 'no-cache, no-store, must-revalidate')
+        }
+    }
+}))
 
 var syncWsM = syncWSMng.newSyncWsManager(appSrv)
 syncWsM.listenClientConnect()

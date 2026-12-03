@@ -2,22 +2,43 @@ const {kvStore, baiduTrans} = require('../utils')
 const {clearResources} = require('../config')
 const {Devs, formatFileSize} = require("../model");
 
+const MASKED_SECRET = '******'
+
 function getSetting(req, res) {
-    kvStore.val['resourceSize'] = formatFileSize(global.ResourceSize)
-    console.log(kvStore.val)
-    res.send(kvStore.val)
+    kvStore.set('resourceSize', formatFileSize(global.ResourceSize))
+    let data = Object.assign({}, kvStore.val)
+    if (data.baiduCfg) {
+        data.baiduCfg = Object.assign({}, data.baiduCfg, {
+            baiduSecret: data.baiduCfg.baiduSecret ? MASKED_SECRET : ''
+        })
+    }
+    res.send(data)
 }
 
 function setSetting(req, res) {
 
     let mode = req.body.mode
-    console.log('set setting:', req.body)
+    console.log('set setting mode:', mode)
     if (mode === 'baiduCfg') {
-        let baiduCfg = req.body.baiduCfg
+        let baiduCfg = req.body.baiduCfg || {}
+        let existing = kvStore.get(baiduTrans.baiduCfgKey) || {}
+        let secret = baiduCfg.baiduSecret
+        if (!secret || secret === MASKED_SECRET) {
+            secret = existing.baiduSecret
+        }
         kvStore.setAndUpdate(baiduTrans.baiduCfgKey,
             new baiduTrans.baiduCfg(
-                baiduCfg.baiduAppid, baiduCfg.baiduSecret, baiduCfg.enableBaiduTrans).withCfgParam())
-        global.SYNCWS.sendGroupMsg(req.body.groupId, {msgEvent: 'anySetting', cfg: req.body})
+                baiduCfg.baiduAppid, secret, baiduCfg.enableBaiduTrans).withCfgParam())
+        // 只广播非敏感字段
+        global.SYNCWS.sendGroupMsg(req.body.groupId, {
+            msgEvent: 'anySetting',
+            cfg: {
+                baiduCfg: {
+                    baiduAppid: baiduCfg.baiduAppid,
+                    enableBaiduTrans: baiduCfg.enableBaiduTrans
+                }
+            }
+        })
     }
     if (mode === 'captureCfg') {
         let captureCfg = req.body.captureCfg
